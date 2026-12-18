@@ -627,6 +627,9 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
 - Font đang dùng font hệ thống; bản thật sẽ bundle Be Vietnam Pro.
 - Ô tìm kiếm ở sidebar chỉ lọc theo tên/mã việc, chưa có tìm kiếm toàn văn.
 - Đổi tên phòng ban phải làm bằng SQL, giao diện chưa có chỗ sửa (xem `db/patch-03-doi-ten-phong.sql`).
+- **Tên việc trùng thì database từ chối, nhưng lỗi trả về là lỗi Postgres thô.** Giao diện đã
+  chặn trước bằng `uniqueTitleErr()` nên người dùng bình thường không chạm tới, chỉ ai gọi
+  thẳng REST API mới thấy. Chưa dịch lỗi đó sang tiếng người.
 
 ## Lộ trình tiếp theo
 
@@ -655,11 +658,12 @@ Trạng thái GĐ 3:
 | Gỡ phụ thuộc CDN, ghim `supabase-js` vào repo | ✅ xong — 2.120.1, hash đối chiếu được |
 | CSP chặn script bên ngoài | ✅ xong — đã kiểm là **chặn thật**, không chỉ có header |
 | Gỡ `'unsafe-inline'` khỏi `script-src` | ✅ xong — tách mã ra [`app.js`](app.js) |
-| Đổi tên phòng sang "Phòng Quản lý & Giám sát CAQ" | ⬜ chưa — chạy [`db/patch-03-doi-ten-phong.sql`](db/patch-03-doi-ten-phong.sql) |
+| Đổi tên phòng sang "Phòng Quản lý & Giám sát CAQ" | ✅ xong — [`db/patch-03-doi-ten-phong.sql`](db/patch-03-doi-ten-phong.sql) (†) |
 | Phụ thuộc chọn theo tên thay vì gõ mã việc | ✅ xong — giao diện |
-| Tên việc duy nhất trong phòng | ⚠️ mới chặn ở giao diện — hàng rào thật cần [`db/patch-04-ten-viec-duy-nhat.sql`](db/patch-04-ten-viec-duy-nhat.sql) |
+| Tên việc duy nhất trong phòng | ✅ xong — chỉ mục unique ở Postgres, [`db/patch-04-ten-viec-duy-nhat.sql`](db/patch-04-ten-viec-duy-nhat.sql) (†) |
 | Lọc theo PIC trên Tổng quan | ✅ xong |
 | Nhắc việc — chuông + card gọn | ✅ xong — 11 luật, đã thử phá |
+| Đưa nhắc việc + lọc PIC lên bản chạy thật | ✅ xong — `b969e66`, đã kiểm trên domain thật |
 
 > **(†)** Hai dòng này đánh dấu xong theo **báo cáo của người dùng**, không phải do tôi kiểm. Cả
 > hai đều nằm ngoài tầm kiểm chứng từ bên ngoài: Site URL không có endpoint công khai nào đọc
