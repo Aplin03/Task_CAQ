@@ -47,7 +47,7 @@
 select
   u.email,
   case when u.email_confirmed_at is null
-       then 'CHUA XAC NHAN EMAIL -> KHOI 4'
+       then 'CHUA XAC NHAN EMAIL_TK -> KHOI 4'
        else 'da xac nhan' end                       as trang_thai_email,
   case when p.id is null
        then 'CHUA NOI HO SO -> KHOI 2 hoac 3'
@@ -91,7 +91,12 @@ begin;
 do $$
 declare
   ---------------------------------------------------------------------------
-  EMAIL      constant text := 'ho.ten@cong-ty.vn';  -- email đã tạo bên Authentication
+  --  Tên biến phải là EMAIL_TK chứ KHÔNG được đặt là EMAIL. Trong PL/pgSQL tên
+  --  biến không phân biệt hoa thường, nên biến EMAIL và cột `email` là cùng một
+  --  định danh; câu `where lower(email) = lower(EMAIL)` thành mơ hồ và Postgres
+  --  dừng thẳng với "column reference email is ambiguous" (mặc định
+  --  plpgsql.variable_conflict = error). Đừng đổi lại cho "gọn".
+  EMAIL_TK      constant text := 'ho.ten@cong-ty.vn';  -- email đã tạo bên Authentication
   PEOPLE_ID  constant uuid := '00000000-0000-0000-0000-000000000000';
                              -- chép từ cột people_id_chep_cho_khoi_2 ở KHỐI 1b
   ---------------------------------------------------------------------------
@@ -103,17 +108,17 @@ declare
 begin
   --  Nói rõ THIẾU DÒNG NÀO. Báo chung chung "chưa điền cấu hình" thì người ta
   --  phải tự dò xem mình sót cái gì — mà lúc đó họ đã điền một dòng rồi.
-  if EMAIL = 'ho.ten@cong-ty.vn' then
-    raise exception 'CHUA DIEN dòng EMAIL (dòng đầu trong khối declare). Thay ho.ten@cong-ty.vn bằng email thật đã tạo bên Authentication.';
+  if EMAIL_TK = 'ho.ten@cong-ty.vn' then
+    raise exception 'CHUA DIEN dòng EMAIL_TK (dòng đầu trong khối declare). Thay ho.ten@cong-ty.vn bằng email thật đã tạo bên Authentication.';
   end if;
   if PEOPLE_ID = '00000000-0000-0000-0000-000000000000'::uuid then
     raise exception 'CHUA DIEN dòng PEOPLE_ID. Chạy câu 1b ở KHỐI 1 trước, chép cột people_id_chep_cho_khoi_2 của đúng người cần nối, dán vào đây.';
   end if;
 
   --  lower() vì app hạ chữ thường trước khi gửi email đi đăng nhập.
-  select id into uid from auth.users where lower(email) = lower(EMAIL);
+  select id into uid from auth.users where lower(email) = lower(EMAIL_TK);
   if uid is null then
-    raise exception 'KHONG THAY tài khoản % trong auth.users. Tạo ở Authentication -> Users trước đã.', EMAIL;
+    raise exception 'KHONG THAY tài khoản % trong auth.users. Tạo ở Authentication -> Users trước đã.', EMAIL_TK;
   end if;
 
   select * into ho_so from public.people where id = PEOPLE_ID;
@@ -125,7 +130,7 @@ begin
   --  cướp hồ sơ của người khác — kèm toàn bộ việc đã gán cho họ.
   if ho_so.user_id is not null then
     if ho_so.user_id = uid then
-      raise notice 'KHONG LAM GI: % đã nối sẵn vào hồ sơ này rồi.', EMAIL;
+      raise notice 'KHONG LAM GI: % đã nối sẵn vào hồ sơ này rồi.', EMAIL_TK;
       raise notice 'Vẫn không vào được thì nguyên nhân nằm chỗ khác — chạy lại KHỐI 1.';
       return;
     end if;
@@ -135,20 +140,20 @@ begin
   --  user_id là unique: một tài khoản không được giữ hai hồ sơ.
   select id into dung_cho from public.people where user_id = uid;
   if dung_cho is not null then
-    raise exception 'NGUNG: tài khoản % đã nối vào hồ sơ khác (people.id = %). Gỡ cái đó trước.', EMAIL, dung_cho;
+    raise exception 'NGUNG: tài khoản % đã nối vào hồ sơ khác (people.id = %). Gỡ cái đó trước.', EMAIL_TK, dung_cho;
   end if;
 
   --  email cũng là unique trên people. Hồ sơ khác đang giữ email này thì dừng,
   --  đừng để Postgres ném lỗi ràng buộc thô cho người dùng đọc.
   select id into dung_cho from public.people
-   where lower(email) = lower(EMAIL) and id <> PEOPLE_ID;
+   where lower(email) = lower(EMAIL_TK) and id <> PEOPLE_ID;
   if dung_cho is not null then
-    raise exception 'NGUNG: email % đang nằm ở hồ sơ khác (people.id = %). Dữ liệu trùng, xử tay đã.', EMAIL, dung_cho;
+    raise exception 'NGUNG: email % đang nằm ở hồ sơ khác (people.id = %). Dữ liệu trùng, xử tay đã.', EMAIL_TK, dung_cho;
   end if;
 
   update public.people
      set user_id = uid,
-         email   = lower(EMAIL)   -- giữ bản sao cho màn Cài đặt; nguồn thật vẫn là auth.users
+         email   = lower(EMAIL_TK)   -- giữ bản sao cho màn Cài đặt; nguồn thật vẫn là auth.users
    where id = PEOPLE_ID;
   get diagnostics so_dong = row_count;
 
@@ -161,7 +166,7 @@ begin
     raise notice 'Mở khoá bằng: update public.people set active = true where id = %;', PEOPLE_ID;
   end if;
 
-  raise notice 'DA NOI % vào hồ sơ "%". Mọi việc đã gán vẫn giữ nguyên.', EMAIL, ho_so.full_name;
+  raise notice 'DA NOI % vào hồ sơ "%". Mọi việc đã gán vẫn giữ nguyên.', EMAIL_TK, ho_so.full_name;
   raise notice 'Bảo người đó đăng nhập lại.';
 end $$;
 
@@ -183,7 +188,7 @@ commit;
 --
 -- do $$
 -- declare
---   EMAIL      constant text := 'ho.ten@cong-ty.vn';
+--   EMAIL_TK      constant text := 'ho.ten@cong-ty.vn';
 --   HO_TEN     constant text := 'Nguyễn Văn A';
 --   TEN_NGAN   constant text := 'nguyen.van.a';   -- chỉ a-z 0-9 _ . — KHÔNG dấu, KHÔNG khoảng trắng
 --   CHUC_DANH  constant text := 'Chuyên viên';
@@ -191,30 +196,30 @@ commit;
 --   PHONG      constant text := 'd1';
 --   uid uuid;
 -- begin
---   if EMAIL = 'ho.ten@cong-ty.vn' then
+--   if EMAIL_TK = 'ho.ten@cong-ty.vn' then
 --     raise exception 'CHUA DIEN CAU HINH.';
 --   end if;
 --
---   select id into uid from auth.users where lower(email) = lower(EMAIL);
+--   select id into uid from auth.users where lower(email) = lower(EMAIL_TK);
 --   if uid is null then
---     raise exception 'KHONG THAY tài khoản % trong auth.users.', EMAIL;
+--     raise exception 'KHONG THAY tài khoản % trong auth.users.', EMAIL_TK;
 --   end if;
 --
 --   if exists (select 1 from public.people where user_id is null
---               and (lower(email) = lower(EMAIL) or lower(username) = lower(TEN_NGAN))) then
+--               and (lower(email) = lower(EMAIL_TK) or lower(username) = lower(TEN_NGAN))) then
 --     raise exception 'NGUNG: đã có hồ sơ chưa nối khớp người này. Dùng KHỐI 2 để nối, đừng tạo mới.';
 --   end if;
 --
 --   insert into public.people (user_id, dept_id, username, email, full_name, job_title, perm)
---   values (uid, PHONG, lower(TEN_NGAN), lower(EMAIL), HO_TEN, CHUC_DANH, QUYEN::perm_role);
---   raise notice 'DA TAO hồ sơ nhân sự mới cho %.', EMAIL;
+--   values (uid, PHONG, lower(TEN_NGAN), lower(EMAIL_TK), HO_TEN, CHUC_DANH, QUYEN::perm_role);
+--   raise notice 'DA TAO hồ sơ nhân sự mới cho %.', EMAIL_TK;
 -- end $$;
 --
 -- commit;
 
 
 -- =============================================================================
---  KHỐI 4 — XÁC NHẬN EMAIL hộ, khi lúc tạo quên tick "Auto Confirm User".
+--  KHỐI 4 — XÁC NHẬN EMAIL_TK hộ, khi lúc tạo quên tick "Auto Confirm User".
 --
 --  ĐỌC KỸ TRƯỚC KHI CHẠY
 --    Khối này tự tay đánh dấu "email này đã được xác nhận" mà KHÔNG gửi thư cho
@@ -231,22 +236,22 @@ commit;
 --
 -- do $$
 -- declare
---   EMAIL constant text := 'ho.ten@cong-ty.vn';
+--   EMAIL_TK constant text := 'ho.ten@cong-ty.vn';
 --   so_dong int;
 -- begin
---   if EMAIL = 'ho.ten@cong-ty.vn' then
+--   if EMAIL_TK = 'ho.ten@cong-ty.vn' then
 --     raise exception 'CHUA DIEN CAU HINH.';
 --   end if;
 --
 --   update auth.users
 --      set email_confirmed_at = coalesce(email_confirmed_at, now())
---    where lower(email) = lower(EMAIL);
+--    where lower(email) = lower(EMAIL_TK);
 --   get diagnostics so_dong = row_count;
 --
 --   if so_dong = 0 then
---     raise exception 'KHONG THAY tài khoản % trong auth.users.', EMAIL;
+--     raise exception 'KHONG THAY tài khoản % trong auth.users.', EMAIL_TK;
 --   end if;
---   raise notice 'DA XAC NHAN email cho %. Thử đăng nhập lại.', EMAIL;
+--   raise notice 'DA XAC NHAN email cho %. Thử đăng nhập lại.', EMAIL_TK;
 -- end $$;
 --
 -- commit;
