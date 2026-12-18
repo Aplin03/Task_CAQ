@@ -218,9 +218,20 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
 > `SUPABASE_URL` + `anon key`. Việc "admin tạo tài khoản và đặt mật khẩu" bắt buộc chạy trong
 > Supabase Edge Function (key nằm phía server).
 >
-> ℹ️ Supabase Auth **không có "tên đăng nhập"**, chỉ có email. Cách nối: cột `people.username`
-> ánh xạ sang email nội bộ `<username>@taskboard.local`; lúc đăng nhập app tra username ra email
-> rồi mới gọi `signInWithPassword`. Người dùng vẫn chỉ thấy tên đăng nhập.
+> ℹ️ **Đăng nhập bằng email công ty — chốt 18/12/2026, đổi so với bản trước.**
+> Bản trước lách chuyện "Supabase Auth không có tên đăng nhập" bằng domain giả
+> `<username>@taskboard.local`. Nay nhân sự đã có email công ty thật nên bỏ hẳn cách lách đó:
+> người dùng gõ **thẳng email** ở ô đăng nhập, app gọi `signInWithPassword(email, password)`,
+> không tra cứu gì.
+>
+> **Được gì:** quên mật khẩu và đổi mật khẩu chạy được ngay — email thật nhận được mail, còn
+> `.local` thì không, và đó đúng là lý do bản trước không làm nổi hai chức năng này. Cũng không
+> phải mở hàm tra `username → email` gọi được *trước* khi đăng nhập, vốn là đường cho người ngoài
+> dò ra danh sách email nhân sự.
+>
+> **Mất gì:** trái yêu cầu cũ "người dùng chỉ thấy tên đăng nhập". `people.username` vẫn còn
+> nhưng từ nay chỉ là **tên hiển thị ngắn** trong app. Cột mới `people.email` là bản sao của
+> `auth.users.email` để màn Cài đặt hiển thị được — hai chỗ lệch nhau thì `auth.users` thắng.
 
 ## Hai quy tắc quan trọng nhất
 

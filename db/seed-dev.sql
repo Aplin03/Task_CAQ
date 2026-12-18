@@ -22,10 +22,11 @@
 
 -- =============================================================================
 --  CẤU HÌNH — ĐIỀN 4 DÒNG NÀY TRƯỚC KHI RUN
---  Tên đăng nhập tự suy ra từ phần trước dấu @ của email (phatph@… → phatph).
+--  Người thứ nhất là ADMIN cao nhất (perm = truong_khoi), người thứ hai là nhân viên.
+--  Tên đăng nhập tự suy ra từ phần trước dấu @ của email (ho.ten@… → ho.ten).
 -- =============================================================================
-select set_config('taskboard.email_tp', 'DIEN_EMAIL_TRUONG_PHONG', false);
-select set_config('taskboard.ten_tp',   'DIEN_HO_TEN_TRUONG_PHONG', false);
+select set_config('taskboard.email_admin', 'DIEN_EMAIL_ADMIN', false);
+select set_config('taskboard.ten_admin',   'DIEN_HO_TEN_ADMIN', false);
 select set_config('taskboard.email_nv', 'DIEN_EMAIL_NHAN_VIEN',    false);
 select set_config('taskboard.ten_nv',   'DIEN_HO_TEN_NHAN_VIEN',   false);
 
@@ -95,7 +96,7 @@ end $$;
 do $$
 declare e_tp text; e_nv text; u_tp uuid; u_nv uuid;
 begin
-  e_tp := current_setting('taskboard.email_tp', true);
+  e_tp := current_setting('taskboard.email_admin', true);
   e_nv := current_setting('taskboard.email_nv', true);
 
   if e_tp is null or e_nv is null or e_tp like 'DIEN_%' or e_nv like 'DIEN_%' then
@@ -126,17 +127,17 @@ end $$;
 -- =============================================================================
 --  C. NHÂN SỰ — nối people sang auth.users theo email, không dán UUID tay
 -- =============================================================================
-insert into public.people (user_id, dept_id, username, full_name, job_title, perm, team, wip_limit, weekly_cap)
-select u.id, 'd1',
+insert into public.people (user_id, email, dept_id, username, full_name, job_title, perm, team, wip_limit, weekly_cap)
+select u.id, u.email, 'd1',
        split_part(u.email, '@', 1),
-       nullif(current_setting('taskboard.ten_tp', true), 'DIEN_HO_TEN_TRUONG_PHONG'),
-       'Trưởng phòng', 'truong_phong', 'Kế hoạch', 4, 20
+       nullif(current_setting('taskboard.ten_admin', true), 'DIEN_HO_TEN_ADMIN'),
+       'Giám đốc khối', 'truong_khoi', 'Khối', 2, 10
   from auth.users u
- where u.email = current_setting('taskboard.email_tp', true)
+ where u.email = current_setting('taskboard.email_admin', true)
 on conflict (username) do nothing;
 
-insert into public.people (user_id, dept_id, username, full_name, job_title, perm, team, wip_limit, weekly_cap)
-select u.id, 'd1',
+insert into public.people (user_id, email, dept_id, username, full_name, job_title, perm, team, wip_limit, weekly_cap)
+select u.id, u.email, 'd1',
        split_part(u.email, '@', 1),
        nullif(current_setting('taskboard.ten_nv', true), 'DIEN_HO_TEN_NHAN_VIEN'),
        'Chuyên viên kế hoạch', 'nhan_vien', 'Kế hoạch', 3, 32
@@ -158,7 +159,7 @@ on conflict (username) do nothing;
 insert into public.objectives (dept_id, name, fiscal_year, owner_id)
 select 'd1', 'Hoàn tất kế hoạch canh tác 2027', '2026', p.id
   from public.people p
- where p.dept_id = 'd1' and p.perm = 'truong_phong'
+ where p.dept_id = 'd1' and p.perm <> 'nhan_vien'
    and not exists (select 1 from public.objectives where name = 'Hoàn tất kế hoạch canh tác 2027')
  limit 1;
 
@@ -167,7 +168,7 @@ insert into public.tasks (code, dept_id, title, status, pic_id, objective_id, wo
 select v.code, 'd1', v.title, v.status::task_status,
        (select id from public.people
          where dept_id = 'd1'
-           and perm = case when v.who = 'nv' then 'nhan_vien'::perm_role else 'truong_phong'::perm_role end
+           and case when v.who = 'nv' then perm = 'nhan_vien' else perm <> 'nhan_vien' end
          limit 1),
        (select id from public.objectives where name = 'Hoàn tất kế hoạch canh tác 2027'),
        v.wtype::work_type, v.imp, v.urg,
@@ -195,10 +196,10 @@ update public.tasks
 do $$
 declare n_t int; n_e int; dc int; bd date; dd date; n_nv int; n_tp int;
 begin
-  select count(*) into n_tp from public.people where dept_id='d1' and perm='truong_phong';
+  select count(*) into n_tp from public.people where dept_id='d1' and perm <> 'nhan_vien';
   select count(*) into n_nv from public.people where dept_id='d1' and perm='nhan_vien';
   if n_tp < 1 or n_nv < 1 then
-    raise exception 'E/HỎNG: cần ít nhất 1 trưởng phòng và 1 nhân viên, đang có %/%.', n_tp, n_nv;
+    raise exception 'E/HỎNG: cần ít nhất 1 sếp (truong_phong hoặc truong_khoi) và 1 nhân viên, đang có %/%.', n_tp, n_nv;
   end if;
 
   select count(*) into n_t from public.tasks where dept_id = 'd1';

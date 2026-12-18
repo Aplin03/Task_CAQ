@@ -310,7 +310,15 @@ rollback;
 
 
 -- =============================================================================
---  KHỐI 7 — TRƯỞNG PHÒNG: không tự đổi vai trò mình, không cấp vai trưởng khối
+--  KHỐI 7 — SẾP: không tự đổi vai trò của chính mình; luật cấp vai trưởng khối
+--
+--  ⚠ Khối này TỰ ĐIỀU CHỈNH KỲ VỌNG theo vai của người đang đóng, vì hai vai có
+--    luật KHÁC NHAU — bản trước viết cứng theo trưởng phòng nên nếu tài khoản thử
+--    là trưởng khối thì nó báo hỏng oan, trong khi hệ thống chạy đúng:
+--      · trưởng phòng cấp vai trưởng khối  → PHẢI BỊ CHẶN
+--      · trưởng khối  cấp vai trưởng khối  → PHẢI ĐƯỢC, đó mới là đúng ma trận quyền
+--    Muốn phủ nhánh trưởng phòng thì cần thêm một tài khoản perm='truong_phong';
+--    khối này sẽ nói rõ nó vừa chạy nhánh nào.
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
@@ -319,28 +327,49 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 
 do $$
-declare me uuid; n int;
+declare me uuid; my_role perm_role; n int; other_perm perm_role;
 begin
   me := public.my_person();
+  my_role := public.my_perm();
+  if me is null then raise exception 'FAIL/7-setup: không đóng vai được sếp nào.'; end if;
 
+  ---- 7a: không ai tự đổi vai trò của chính mình -------------------------
+  -- Cố ý đặt sang một vai KHÁC vai hiện tại. Đặt lại đúng vai cũ thì
+  -- "new.perm is distinct from old.perm" là false, trigger không có gì để chặn,
+  -- và phép thử sẽ báo hỏng oan.
+  other_perm := case when my_role = 'truong_khoi' then 'truong_phong' else 'truong_khoi' end;
   begin
-    update public.people set perm = 'truong_khoi' where id = me;
-    raise exception 'FAIL/7a: trưởng phòng TỰ NÂNG được mình lên trưởng khối.';
+    update public.people set perm = other_perm where id = me;
+    raise exception 'FAIL/7a: % TỰ ĐỔI được vai trò của chính mình sang %.', my_role, other_perm;
   exception when others then
     if sqlerrm like 'FAIL/%' then raise; end if;
     raise notice 'PASS/7a: tự đổi vai trò bị chặn (%).', sqlerrm;
   end;
 
-  begin
+  ---- 7b: ai cấp được vai trưởng khối ------------------------------------
+  if my_role = 'truong_phong' then
+    begin
+      update public.people set perm = 'truong_khoi'
+       where perm = 'nhan_vien' and dept_id = public.my_dept();
+      get diagnostics n = row_count;
+      if n <> 0 then
+        raise exception 'FAIL/7b: trưởng phòng cấp được vai trưởng khối cho % người.', n;
+      end if;
+      raise notice 'PASS/7b: trưởng phòng cấp vai trưởng khối → 0 dòng.';
+    exception when others then
+      if sqlerrm like 'FAIL/%' then raise; end if;
+      raise notice 'PASS/7b: trưởng phòng cấp vai trưởng khối bị chặn (%).', sqlerrm;
+    end;
+  else
+    -- Đang đóng vai trưởng khối: cấp được mới ĐÚNG. Cấp không được mới là hỏng.
     update public.people set perm = 'truong_khoi'
      where perm = 'nhan_vien' and dept_id = public.my_dept();
     get diagnostics n = row_count;
-    if n <> 0 then raise exception 'FAIL/7b: trưởng phòng cấp được vai trưởng khối cho người khác.'; end if;
-    raise notice 'PASS/7b: cấp vai trưởng khối → 0 dòng.';
-  exception when others then
-    if sqlerrm like 'FAIL/%' then raise; end if;
-    raise notice 'PASS/7b: cấp vai trưởng khối bị chặn (%).', sqlerrm;
-  end;
+    if n = 0 then
+      raise exception 'FAIL/7b: trưởng khối KHÔNG cấp được vai trưởng khối — quyền bị siết quá tay so với ma trận.';
+    end if;
+    raise notice 'PASS/7b: trưởng khối cấp được vai trưởng khối cho % người (đúng ma trận). Nhánh "trưởng phòng bị chặn" CHƯA phủ — cần thêm 1 tài khoản perm=truong_phong.', n;
+  end if;
 end $$;
 
 rollback;

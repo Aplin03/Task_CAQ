@@ -8,11 +8,13 @@
 //    ai cầm được là đọc và sửa được dữ liệu của mọi phòng. Nó CHỈ được nằm ở biến
 //    môi trường phía server. Trang index.html chỉ cầm SUPABASE_URL + anon key.
 //
-//  SUPABASE AUTH KHÔNG CÓ "TÊN ĐĂNG NHẬP", CHỈ CÓ EMAIL
-//    Phòng yêu cầu admin cấp tên đăng nhập, nên username được ánh xạ thành email
-//    nội bộ <username>@taskboard.local. Người dùng không bao giờ thấy email này.
-//    Domain .local không gửi mail được → phải TẮT "Confirm email" trong
-//    Authentication → Providers → Email, và hàm này đặt email_confirm: true.
+//  ĐĂNG NHẬP BẰNG EMAIL CÔNG TY (chốt 18/12/2026)
+//    Admin nhập THẲNG email công ty của nhân sự. Bản trước tổng hợp email giả
+//    <username>@taskboard.local từ username; bỏ rồi — domain .local không nhận
+//    được mail nên quên mật khẩu và đổi mật khẩu đều không làm được.
+//    username từ nay chỉ là tên hiển thị ngắn; không khai thì tự lấy phần trước @.
+//    email_confirm: true để admin cấp xong là dùng được ngay, không phải chờ
+//    nhân sự bấm link trong mail.
 //
 //  TRIỂN KHAI
 //    supabase functions deploy admin-create-user --project-ref <ref>
@@ -24,8 +26,10 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const EMAIL_DOMAIN = 'taskboard.local';
 const USERNAME_RE = /^[a-z0-9_.]+$/;          // khớp đúng check constraint của people.username
+// Cố tình thô: Supabase Auth mới là chỗ kiểm email thật. Ở đây chỉ chặn mấy thứ
+// hiển nhiên sai (thiếu @, có khoảng trắng) để câu báo lỗi dễ hiểu hơn 500.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 8;
 
 const CORS = {
@@ -37,7 +41,8 @@ const CORS = {
 type Perm = 'nhan_vien' | 'truong_phong' | 'truong_khoi';
 
 interface Body {
-  username?: string;
+  email?: string;                 // email công ty — thứ dùng để đăng nhập
+  username?: string;              // tên hiển thị ngắn; bỏ trống thì lấy phần trước @
   password?: string;
   full_name?: string;
   dept_id?: string;
@@ -102,14 +107,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return reply(400, { error: 'Nội dung gửi lên không phải JSON hợp lệ.' });
   }
 
-  const username = (body.username ?? '').trim().toLowerCase();
+  const email = (body.email ?? '').trim().toLowerCase();
+  // username bỏ trống thì lấy phần trước @ của email: ho.ten@cong-ty.vn → ho.ten
+  const username = ((body.username ?? '').trim() || email.split('@')[0]).toLowerCase();
   const fullName = (body.full_name ?? '').trim();
   const password = body.password ?? '';
   const deptId = (body.dept_id ?? me.dept_id).trim();
   const perm: Perm = body.perm ?? 'nhan_vien';
 
+  if (!EMAIL_RE.test(email)) {
+    return reply(400, { error: 'Email không hợp lệ. Dùng email công ty của nhân sự.' });
+  }
   if (!USERNAME_RE.test(username)) {
-    return reply(400, { error: 'Tên đăng nhập chỉ gồm chữ thường, số, dấu chấm và gạch dưới.' });
+    return reply(400, {
+      error: `Tên hiển thị "${username}" không hợp lệ — chỉ gồm chữ thường, số, dấu chấm và gạch dưới. Phần trước dấu @ của email có ký tự lạ thì phải tự điền tên hiển thị.`,
+    });
   }
   if (!fullName) return reply(400, { error: 'Thiếu họ tên.' });
   if (password.length < MIN_PASSWORD) {
@@ -149,18 +161,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return reply(403, { error: 'Chỉ trưởng khối mới cấp được vai trưởng khối.' });
   }
 
-  // ---- 5. Trùng tên đăng nhập? --------------------------------------------
+  // ---- 5. Trùng email hoặc trùng tên hiển thị? ----------------------------
   // Kiểm trước cho câu báo lỗi dễ hiểu; ràng buộc unique ở DB vẫn là chốt cuối.
-  const { data: dup } = await admin
+  // CỐ Ý dùng hai truy vấn .eq() riêng thay vì một .or(`…${email}`): .or() nhận
+  // một chuỗi filter, mà dấu phẩy trong email sẽ bị PostgREST đọc thành dấu ngăn
+  // điều kiện. .eq() truyền giá trị theo tham số nên không có chuyện đó.
+  const { data: dupEmail } = await admin
+    .from('people').select('id').eq('email', email).maybeSingle();
+  if (dupEmail) return reply(409, { error: `Email "${email}" đã được cấp tài khoản rồi.` });
+
+  const { data: dupUser } = await admin
     .from('people').select('id').eq('username', username).maybeSingle();
-  if (dup) return reply(409, { error: `Tên đăng nhập "${username}" đã có người dùng.` });
+  if (dupUser) {
+    return reply(409, { error: `Tên hiển thị "${username}" đã có người dùng. Điền tên hiển thị khác.` });
+  }
 
   // ---- 6. Tạo tài khoản auth ----------------------------------------------
-  const email = `${username}@${EMAIL_DOMAIN}`;
   const { data: created, error: createErr } = await admin.auth.admin.createUser({
     email,
     password,
-    email_confirm: true,                       // domain .local không nhận mail được
+    email_confirm: true,                       // cấp xong dùng được ngay, không phải chờ mail
     user_metadata: { username, full_name: fullName },
   });
   if (createErr || !created?.user) {
@@ -175,6 +195,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   //  null, RLS chặn sạch — người dùng thấy trang trắng, không hiểu vì sao.
   const row = {
     user_id: created.user.id,
+    email,                                     // bản sao để màn Cài đặt hiển thị
     dept_id: deptId,
     username,
     full_name: fullName,
@@ -186,7 +207,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   };
 
   const { data: person, error: insErr } = await admin
-    .from('people').insert(row).select('id, username, full_name, perm, dept_id').single();
+    .from('people').insert(row).select('id, username, email, full_name, perm, dept_id').single();
 
   if (insErr) {
     console.error('Lỗi insert people, đang gỡ tài khoản auth vừa tạo:', insErr.message);

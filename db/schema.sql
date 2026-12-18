@@ -26,14 +26,20 @@
 --    trong một Supabase Edge Function (key nằm ở biến môi trường phía server),
 --    và hàm đó phải tự kiểm người gọi có phải trưởng phòng / trưởng khối không.
 --
---  ⚠ SUPABASE AUTH KHÔNG CÓ "TÊN ĐĂNG NHẬP", CHỈ CÓ EMAIL
---    Yêu cầu của phòng là admin cấp tên đăng nhập. Cách làm: bảng public.people
---    giữ cột username, còn tài khoản auth dùng email tổng hợp
---        <username>@taskboard.local
---    Khi đăng nhập, app tra username → email rồi mới gọi signInWithPassword.
---    Người dùng vẫn chỉ nhìn thấy tên đăng nhập. Domain .local là domain nội bộ,
---    không gửi mail được — nên phải TẮT xác nhận email trong Supabase Auth
---    (Authentication → Providers → Email → tắt "Confirm email").
+--  ℹ️ ĐĂNG NHẬP BẰNG EMAIL CÔNG TY (chốt 18/12/2026)
+--    Supabase Auth không có "tên đăng nhập", chỉ có email. Bản trước lách bằng
+--    domain giả <username>@taskboard.local. Nay nhân sự đã có email công ty thật
+--    nên bỏ hẳn cách lách đó: người dùng gõ THẲNG email công ty ở ô
+--    đăng nhập, app gọi signInWithPassword(email, password), không tra cứu gì.
+--
+--    Được gì: quên mật khẩu và đổi mật khẩu chạy được ngay, vì email thật nhận
+--    được mail — domain .local thì không, và đó là lý do bản trước không làm nổi
+--    hai chức năng này. Cũng không cần mở hàm tra username → email gọi được trước
+--    khi đăng nhập, vốn là đường cho người ngoài dò ra danh sách email nhân sự.
+--
+--    people.username vẫn còn, nhưng từ nay chỉ là TÊN HIỂN THỊ NGẮN trong app,
+--    không phải thứ để đăng nhập. people.email là bản sao của auth.users.email
+--    để màn Cài đặt hiển thị được.
 --
 -- =============================================================================
 
@@ -87,6 +93,14 @@ create table if not exists public.people (
   dept_id     text not null references public.departments(id) on delete restrict,
   username    text not null unique
                 check (username ~ '^[a-z0-9_.]+$'),   -- khớp đúng luật đang dùng ở index.html
+                                                      -- nay chỉ còn là TÊN HIỂN THỊ NGẮN, không
+                                                      -- phải thứ dùng để đăng nhập (xem mục 8)
+  email       text unique                             -- email công ty, thứ dùng để ĐĂNG NHẬP
+                check (email is null or position('@' in email) > 1),
+                                                      -- null = đã khai nhân sự nhưng chưa cấp tài khoản.
+                                                      -- Đây là BẢN SAO để màn Cài đặt hiển thị; nguồn
+                                                      -- thật là auth.users.email. Hai chỗ lệch nhau thì
+                                                      -- auth.users thắng — đừng sửa cột này bằng tay.
   full_name   text not null,
   job_title   text not null default '—',              -- CHỨC DANH, chữ tự do, chỉ để hiển thị
   perm        perm_role not null default 'nhan_vien', -- VAI TRÒ HỆ THỐNG, thứ quyết định quyền
@@ -188,6 +202,16 @@ alter table public.tasks      add  constraint tasks_pic_id_fkey
 alter table public.objectives drop constraint if exists objectives_owner_id_fkey;
 alter table public.objectives add  constraint objectives_owner_id_fkey
   foreign key (owner_id) references public.people(id) on delete restrict;
+
+--  Cột email (thêm khi chốt "đăng nhập bằng email công ty", xem mục 8).
+--  Cố ý để NULL được: nhân sự đã khai nhưng chưa cấp tài khoản thì chưa có email,
+--  giống hệt user_id. Thêm dạng nullable nên chạy được cả trên DB đã có dữ liệu.
+alter table public.people add column if not exists email text;
+do $$ begin
+  alter table public.people add constraint people_email_fmt
+    check (email is null or position('@' in email) > 1);
+exception when duplicate_object then null; end $$;
+create unique index if not exists people_email_uidx on public.people(email);
 
 
 -- =============================================================================
@@ -621,22 +645,30 @@ insert into public.departments (id, block_id, name)
 --  phải tạo thủ công:
 --
 --    a) Dashboard → Authentication → Users → "Add user":
---         Email    : hung@taskboard.local
---         Password : (đặt mật khẩu thật, KHÔNG dùng 111)
---         ✓ Auto Confirm User
+--         Email    : email công ty thật của người đó
+--         Password : (đặt mật khẩu thật, từ 8 ký tự, KHÔNG dùng 111)
+--         Tick "Auto Confirm User" nếu không muốn chờ mail xác nhận.
 --
---    b) Lấy UUID của user vừa tạo, rồi chạy (thay <UUID>):
+--    b) KHÔNG phải chép UUID bằng tay — tra thẳng theo email:
 --
---       insert into public.people (user_id, dept_id, username, full_name, job_title, perm, team, wip_limit, weekly_cap)
---       values ('<UUID>', 'd1', 'hung', 'Nguyễn Văn Hùng', 'Trưởng phòng', 'truong_phong', 'Kế hoạch', 4, 20);
+--       insert into public.people (user_id, email, dept_id, username, full_name, job_title, perm, team, wip_limit, weekly_cap)
+--       select u.id, u.email, 'd1', split_part(u.email, '@', 1),
+--              'Họ tên đầy đủ', 'Trưởng phòng', 'truong_phong', 'Kế hoạch', 4, 20
+--         from auth.users u
+--        where u.email = 'ho.ten@cong-ty.vn';   -- thay bằng email thật
+--
+--       (Muốn dựng sẵn cả dữ liệu thử thì chạy db/seed-dev.sql, đừng gõ tay câu trên.)
 --
 --  Từ người thứ hai trở đi: làm trong màn Cài đặt của app, qua Edge Function
---  'admin-create-user' (chưa viết — việc của giai đoạn sau). Edge Function đó phải:
+--  'admin-create-user' (xem supabase/functions/admin-create-user/index.ts).
+--  Hàm đó kiểm theo thứ tự:
 --    1. đọc JWT người gọi, tra public.people, kiểm perm in ('truong_phong','truong_khoi');
 --    2. kiểm phòng đích nằm trong tầm của người gọi;
 --    3. từ chối nếu người gọi là trưởng phòng mà lại xin cấp vai 'truong_khoi';
---    4. gọi auth.admin.createUser({ email: username || '@taskboard.local', password, email_confirm: true });
---    5. insert dòng public.people tương ứng, cùng một giao dịch với bước 4 nếu được.
+--    4. gọi auth.admin.createUser({ email, password, email_confirm: true }) — EMAIL THẬT
+--       do admin nhập, không tổng hợp từ username nữa;
+--    5. insert dòng public.people kèm email; hỏng thì xoá lại tài khoản auth vừa tạo,
+--       vì không có giao dịch nào bao được cả auth.users lẫn public.people.
 
 
 -- =============================================================================
