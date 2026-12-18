@@ -1,7 +1,28 @@
+-- #############################################################################
+-- ##  SỬA 4 DÒNG NGAY DƯỚI ĐÂY TRƯỚC KHI BẤM RUN.                            ##
+-- ##  Thay chuỗi trong dấu nháy. Giữ nguyên phần còn lại của dòng.            ##
+-- ##  Không sửa thì script dừng ngay ở khối B và không ghi gì cả.             ##
+-- #############################################################################
+begin;   -- cả file chạy trong MỘT giao dịch, xem ghi chú ở cuối file
+
+select set_config('taskboard.email_admin', 'DIEN_EMAIL_ADMIN',      true);  -- email người quyền cao nhất
+select set_config('taskboard.ten_admin',   'DIEN_HO_TEN_ADMIN',     true);  -- họ tên đầy đủ người đó
+select set_config('taskboard.email_nv',    'DIEN_EMAIL_NHAN_VIEN',  true);  -- email người làm nhân viên
+select set_config('taskboard.ten_nv',      'DIEN_HO_TEN_NHAN_VIEN', true);  -- họ tên đầy đủ người đó
+
+-- #############################################################################
+-- ##  Hết phần phải sửa. Từ đây xuống không đụng gì.                         ##
+-- #############################################################################
+
+
 -- =============================================================================
 --  TaskBoard — kiểm lược đồ + dữ liệu nền cho project NHÁP
 --  Chạy SAU db/schema.sql, TRƯỚC db/rls-tests.sql.
 -- =============================================================================
+--
+--  Người thứ nhất thành perm = 'truong_khoi' (quyền cao nhất), người thứ hai
+--  thành perm = 'nhan_vien'. Tên đăng nhập tự suy ra từ phần trước dấu @
+--  (ho.ten@… → ho.ten), không phải khai riêng.
 --
 --  ⚠ CHỈ CHẠY TRÊN PROJECT NHÁP. File này ghi dữ liệu giả vào bảng thật.
 --
@@ -18,22 +39,6 @@
 --
 --  CÁCH CHẠY: SQL Editor → dán trọn file → điền 4 dòng dưới → Run một lượt.
 -- =============================================================================
-
-
--- =============================================================================
---  CẤU HÌNH — ĐIỀN 4 DÒNG NÀY TRƯỚC KHI RUN
---  Người thứ nhất là ADMIN cao nhất (perm = truong_khoi), người thứ hai là nhân viên.
---  Tên đăng nhập tự suy ra từ phần trước dấu @ của email (ho.ten@… → ho.ten).
---
---  ⚠ Thay cả chuỗi trong dấu nháy, GIỮ NGUYÊN phần còn lại của dòng.
---    Ví dụ:  select set_config('taskboard.email_admin', 'ho.ten@cong-ty.vn', true);
--- =============================================================================
-begin;   -- cả file chạy trong MỘT giao dịch, xem ghi chú ở cuối file
-
-select set_config('taskboard.email_admin', 'DIEN_EMAIL_ADMIN',      true);
-select set_config('taskboard.ten_admin',   'DIEN_HO_TEN_ADMIN',     true);
-select set_config('taskboard.email_nv',    'DIEN_EMAIL_NHAN_VIEN',  true);
-select set_config('taskboard.ten_nv',      'DIEN_HO_TEN_NHAN_VIEN', true);
 
 
 -- =============================================================================
