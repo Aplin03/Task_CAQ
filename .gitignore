@@ -29,6 +29,12 @@ supabase/.branches/
 #  Claude Code — settings.local.json giữ token và đường dẫn máy cá nhân
 .claude/settings.local.json
 
+#  Cấu hình MCP server: URL có kèm project_ref của Supabase. Không phải bí mật
+#  (project_ref nằm trong mọi URL API mà trình duyệt gọi), nhưng repo này công khai
+#  nên không việc gì phải đăng địa chỉ database lên trước khi RLS được kiểm thử.
+#  Muốn chia sẻ cấu hình này cho đồng nghiệp thì xoá dòng dưới đây đi.
+.mcp.json
+
 # --- File do chính app sinh ra -------------------------------------------------
 #  CSV xuất từ Bảng việc, ví dụ: TaskBoard_bang_viec_2026-12-18.csv
 #  Cố ý KHÔNG chặn *.csv để sau này còn commit được dữ liệu CSV tham chiếu.
