@@ -1,0 +1,301 @@
+# -*- coding: utf-8 -*-
+"""Kiem thu TaskBoard bang Chromium that (Playwright).
+
+Chay: python test_taskboard.py <duong_dan_thu_muc_TaskBoard>
+Khong can Supabase that: cac phep thu nap du lieu gia DUNG HINH DANG PostgREST
+vao trang roi goi thang cac ham vua sua.
+"""
+import json
+import os
+import shutil
+import sys
+import threading
+import functools
+import http.server
+import socketserver
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.abspath(sys.argv[1])
+PORT = 8791
+BASE = f"http://127.0.0.1:{PORT}"
+
+passed, failed = [], []
+
+
+def check(name, cond, detail=""):
+    (passed if cond else failed).append(name)
+    print(("  PASS  " if cond else "  FAIL  ") + name + (("   -> " + str(detail)) if detail and not cond else ""))
+
+
+def serve():
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+    socketserver.TCPServer.allow_reuse_address = True
+    httpd = socketserver.TCPServer(("127.0.0.1", PORT), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+# ---- du lieu gia, dung ten cot va kieu Y HET PostgREST tra ve ----
+DEPT = [{"id": "d1", "name": "Phong Ke hoach - Ky thuat", "block_id": "k1"}]
+BLOCKS = [{"id": "k1", "name": "Khoi Nong nghiep"}]
+PEOPLE = [
+    {"id": "11111111-1111-4111-8111-111111111111", "user_id": "aaaa1111-1111-4111-8111-111111111111",
+     "dept_id": "d1", "username": "sep", "email": "sep@vd.vn", "full_name": "Nguyen Van Sep",
+     "job_title": "Giam doc khoi", "perm": "truong_khoi", "team": "Khoi",
+     "wip_limit": 2, "weekly_cap": 10, "active": True},
+    {"id": "22222222-2222-4222-8222-222222222222", "user_id": "bbbb2222-2222-4222-8222-222222222222",
+     "dept_id": "d1", "username": "nv", "email": "nv@vd.vn", "full_name": "Tran Thi Nhan Vien",
+     "job_title": "Chuyen vien", "perm": "nhan_vien", "team": "Ke hoach",
+     "wip_limit": 3, "weekly_cap": 40, "active": True},
+]
+OBJS = [{"id": "33333333-3333-4333-8333-333333333333", "dept_id": "d1",
+         "name": "Hoan tat ke hoach canh tac", "fiscal_year": "2026",
+         "owner_id": PEOPLE[0]["id"]}]
+
+
+def task(code, **kw):
+    base = {
+        "id": f"{code.lower().replace('-', '')}0000-0000-4000-8000-000000000000"[:36],
+        "code": code, "dept_id": "d1", "title": "Viec " + code, "description": None,
+        "status": "todo", "pic_id": PEOPLE[1]["id"], "coordinators": None,
+        "objective_id": OBJS[0]["id"], "work_type": "routine",
+        "is_important": False, "is_urgent": False,
+        "start_date": "2026-12-10", "due_date": "2026-12-25",
+        "baseline_due_date": "2026-12-25", "started_date": None, "done_date": None,
+        "progress": 0, "estimate_hours": "8.0", "actual_hours": None,
+        "depends_on": [], "due_changes": 0, "reopen_count": 0,
+        "blocked_reason": None, "blocked_since": None, "delay_tag": None,
+        "deleted": False, "created_at": "2026-12-01T03:00:00+00:00",
+    }
+    base.update(kw)
+    return base
+
+
+TASKS = [
+    task("T-001", work_type="strategic", is_important=True, is_urgent=True, status="in_progress",
+         started_date="2026-12-10", progress=40, actual_hours="3.5"),
+    task("T-002", depends_on=["T-001"], start_date="2026-12-26", due_date="2027-01-05",
+         baseline_due_date="2026-12-29", due_changes=1),
+    task("T-003", status="done", done_date="2026-12-15", started_date="2026-12-05",
+         progress=100, due_date="2026-12-14", baseline_due_date="2026-12-14",
+         actual_hours="9.0", delay_tag="wait_approval"),
+    task("T-004", status="blocked", blocked_reason="cho don vi do dac",
+         blocked_since="2026-12-12", pic_id=PEOPLE[0]["id"]),
+    task("T-005", work_type="support", status="review", progress=90, pic_id=PEOPLE[0]["id"]),
+    task("T-006", deleted=True),
+]
+
+SEED_JS = """(d) => {
+  Object.keys(BLOCK).forEach(k => delete BLOCK[k]);
+  d.blocks.forEach(b => { BLOCK[b.id] = { name: b.name }; });
+  Object.keys(DEPT).forEach(k => delete DEPT[k]);
+  d.depts.forEach(x => { DEPT[x.id] = { name: x.name, block: x.block_id }; });
+  people = d.people.map(mapPerson);
+  objectives = d.objs.map(mapObj);
+  tasks = d.tasks.map((t, i) => mapTask(t, i));
+  activity = [];
+  return { people: people.length, tasks: tasks.length, objectives: objectives.length };
+}"""
+
+
+def main():
+    serve()
+    cfg = os.path.join(ROOT, "config.js")
+    had_cfg = os.path.exists(cfg)
+    if had_cfg:
+        shutil.move(cfg, cfg + ".bak-test")
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            run(browser, cfg)
+        finally:
+            browser.close()
+            if os.path.exists(cfg):
+                os.remove(cfg)
+            if had_cfg:
+                shutil.move(cfg + ".bak-test", cfg)
+
+    print("\n" + "=" * 68)
+    print(f"DAT {len(passed)} / HONG {len(failed)}")
+    for f in failed:
+        print("   HONG: " + f)
+    sys.exit(1 if failed else 0)
+
+
+def new_page(browser):
+    page = browser.new_page()
+    errs, missing = [], []
+    page.on("console", lambda m: errs.append(f"[{m.type}] {m.text}") if m.type == "error" else None)
+    page.on("pageerror", lambda e: errs.append("[pageerror] " + str(e)))
+    # Chrome ghi 404 ra Console voi cau chu chung chung, khong kem URL. Bat rieng
+    # URL nao 404 de con noi duoc "chi thieu dung config.js, khong thieu gi khac".
+    page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
+    return page, errs, missing
+
+
+def run(browser, cfg):
+    # ============ A. KHONG CO config.js ============
+    print("\nA. Khong co config.js — phai bao 'Thieu cau hinh' va khoa o nhap")
+    page, errs, missing = new_page(browser)
+    page.goto(BASE + "/index.html", wait_until="networkidle")
+    warn = page.inner_text("#login .warn")
+    check("A1 bao dung nguyen nhan", "Thiếu cấu hình" in warn, warn[:90])
+    check("A2 khoa o email", page.is_disabled("#luser"))
+    check("A3 khoa o mat khau", page.is_disabled("#lpw"))
+    check("A4 khoa nut Dang nhap", page.is_disabled("#btnLogin"))
+    check("A5 man dang nhap dang hien", page.is_visible("#login .pn"))
+    check("A6 khong lo app ra sau", page.get_attribute("#shell", "hidden") is not None)
+    # Thieu config.js thi 404 cua chinh no la dung — day la truong hop hong.
+    gone = [u for u in missing if "favicon" not in u]
+    check("A7 chi thieu dung config.js, khong thieu file nao khac",
+          len(gone) == 1 and gone[0].endswith("/config.js"), gone)
+    real = [e for e in errs if "favicon" not in e and "404" not in e]
+    check("A8 ngoai dong 404 do, Console khong co loi nao", not real, real)
+    check("A9 khong co loi JS (pageerror)", not [e for e in errs if "pageerror" in e],
+          [e for e in errs if "pageerror" in e])
+    page.close()
+
+    # ============ B. CO config.js ============
+    print("\nB. Co config.js — script phai chay tron, nap duoc supabase-js")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write("window.TASKBOARD_CONFIG={url:'https://khong-co-that-0000.supabase.co',anonKey:'eyJhbGciOiJIUzI1NiJ9.e30.x'};\n")
+    page, errs, missing = new_page(browser)
+    page.goto(BASE + "/index.html", wait_until="networkidle")
+    page.wait_for_function("typeof sb !== 'undefined' && sb !== null", timeout=25000)
+    check("B1 tao duoc client Supabase", page.evaluate("!!(sb && sb.auth)"))
+    check("B2 o nhap mo khoa", not page.is_disabled("#luser") and not page.is_disabled("#btnLogin"))
+    check("B3 nhan la Email cong ty", "Email" in page.inner_text('label[for="luser"]'))
+    check("B4 khong con khoi tai khoan demo", page.locator("#loginDemo").count() == 0)
+    check("B5 khong con DEMO_PW", page.evaluate("typeof DEMO_PW === 'undefined'"))
+    check("B6 khong con loadSeed", page.evaluate("typeof loadSeed === 'undefined'"))
+    page.click("#btnLogin")
+    check("B7 bo trong -> bao nhap du", "Nhập đủ email" in page.inner_text("#errLogin"),
+          page.inner_text("#errLogin"))
+    real = [e for e in errs if "favicon" not in e]
+    check("B8 Console sach", not real, real)
+
+    # ============ C. NAP DU LIEU HINH DANG POSTGREST ============
+    print("\nC. Nap du lieu dung hinh dang PostgREST roi ve 7 man hinh")
+    got = page.evaluate(SEED_JS, {"blocks": BLOCKS, "depts": DEPT, "people": PEOPLE,
+                                  "objs": OBJS, "tasks": TASKS})
+    check("C1 mapPerson/mapObj/mapTask chay duoc", got == {"people": 2, "tasks": 6, "objectives": 1}, got)
+
+    t1 = page.evaluate("JSON.parse(JSON.stringify(taskOfCode('T-001')))")
+    check("C2 id la uuid, code la T-001", t1["id"] != t1["code"] and t1["code"] == "T-001", t1["code"])
+    check("C3 work_type strategic -> chien_luoc", t1["type"] == "chien_luoc", t1["type"])
+    check("C4 so gio ve dang so, khong phai chuoi",
+          isinstance(t1["est"], (int, float)) and t1["est"] == 8.0, repr(t1["est"]))
+    t5 = page.evaluate("JSON.parse(JSON.stringify(taskOfCode('T-005')))")
+    check("C5 work_type support -> ho_tro co nhan hien thi",
+          t5["type"] == "ho_tro" and page.evaluate("!!WORK_TYPE['ho_tro']"), t5["type"])
+    t3 = page.evaluate("JSON.parse(JSON.stringify(taskOfCode('T-003')))")
+    check("C6 delay_tag wait_approval -> cho_phe_duyet", t3["delayTag"] == "cho_phe_duyet", t3["delayTag"])
+    check("C7 chua dang nhap thi KHONG thay viec nao", page.evaluate("liveTasks().length === 0"),
+          page.evaluate("liveTasks().length"))
+
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi'))")
+    check("C8 vao duoc app", page.evaluate("$('#shell').hidden === false"))
+    check("C8b viec deleted van nap nhung bi loc khoi liveTasks",
+          page.evaluate("tasks.length === 6 && liveTasks().length === 5"),
+          page.evaluate("liveTasks().length"))
+    check("C9 ten phong lay tu database, bo chu 'Phong' dau",
+          page.inner_text("#btnTeam .txt b").strip() == "Ke hoach - Ky thuat",
+          page.inner_text("#btnTeam .txt b"))
+    check("C10 the trang thai lay tu database",
+          "Khoi Nong nghiep" in page.inner_text("#statusPill"), page.inner_text("#statusPill"))
+
+    for v in ["dash", "table", "kanban", "gantt", "eisen", "obj", "settings"]:
+        errs.clear()
+        page.evaluate(f"setView('{v}')")
+        page.wait_for_timeout(120)
+        bad = [e for e in errs if "favicon" not in e]
+        check(f"C11 man '{v}' ve duoc khong loi", not bad, bad)
+
+    check("C12 Gantt ve duoc mui ten phu thuoc theo MA viec",
+          page.evaluate("setView('gantt'); $('#gDep').checked = true; renderGantt(); "
+                        "$('#gwrap').innerHTML.includes('polyline')"))
+    check("C13 duong gang tinh theo code, khong vo",
+          page.evaluate("JSON.stringify([...criticalPath(ganttTasks())])").find("T-") >= 0,
+          page.evaluate("JSON.stringify([...criticalPath(ganttTasks())])"))
+
+    # ============ D. DUONG GHI: diffRow / taskToRow / nextTaskCode ============
+    print("\nD. Duong ghi — chi gui cot that su doi")
+    check("D1 khong doi gi -> diff rong",
+          page.evaluate("Object.keys(diffRow(taskToRow(taskOfCode('T-001')), "
+                        "taskToRow(taskOfCode('T-001')))).length === 0"))
+    d = page.evaluate("""() => {
+      const t = taskOfCode('T-001');
+      const before = taskToRow(t);
+      t.progress = 75;
+      return diffRow(before, taskToRow(t));
+    }""")
+    check("D2 doi tien do -> chi gui progress", list(d.keys()) == ["progress"] and d["progress"] == 75, d)
+    d2 = page.evaluate("""() => {
+      const t = taskOfCode('T-004');
+      const before = taskToRow(t);
+      t.blockedReason = null; t.blockedSince = null; t.status = 'todo';
+      return diffRow(before, taskToRow(t));
+    }""")
+    check("D3 bo chan -> gui dung 3 cot nhan vien duoc phep",
+          sorted(d2.keys()) == ["blocked_reason", "blocked_since", "status"], d2)
+    rt = page.evaluate("""() => {
+      const t = taskOfCode('T-002');
+      const row = taskToRow(t);
+      return { coordinators: row.coordinators, depends_on: row.depends_on,
+               work_type: row.work_type, keys: Object.keys(row) };
+    }""")
+    check("D4 coordinators rong -> null, khong phai chuoi rong", rt["coordinators"] is None, rt["coordinators"])
+    check("D5 depends_on giu nguyen mang ma viec", rt["depends_on"] == ["T-001"], rt["depends_on"])
+    check("D6 KHONG gui cot do trigger lam chu",
+          not ({"done_date", "due_changes", "reopen_count", "baseline_due_date",
+                "started_date", "updated_at", "code", "id"} & set(rt["keys"])),
+          [k for k in rt["keys"] if k in ("done_date", "due_changes", "reopen_count",
+                                          "baseline_due_date", "started_date", "code", "id")])
+    check("D7 nextTaskCode noi tiep mã lớn nhất", page.evaluate("nextTaskCode()") == "T-007",
+          page.evaluate("nextTaskCode()"))
+    check("D8 ma viec moi la T-00x, khong phai chuoi rac",
+          page.evaluate("blankTask().code") == "T-007", page.evaluate("blankTask().code"))
+    check("D9 id nhap khong dung nham lam ma viec",
+          page.evaluate("blankTask().id").startswith("nhap-"), page.evaluate("blankTask().id"))
+
+    # ============ E. QUYEN TREN GIAO DIEN ============
+    print("\nE. Quyen tren giao dien (lop hien thi, hang rao that van la RLS)")
+    page.evaluate("enterApp(people.find(p => p.perm === 'nhan_vien'))")
+    check("E1 nhan vien khong vao duoc Cai dat",
+          page.evaluate("setView('settings'); view") == "dash", page.evaluate("view"))
+    check("E2 nhan vien khong sua duoc cot khoa o giao dien",
+          page.evaluate("canEditField(taskOfCode('T-001'), 'due') === false"))
+    check("E3 nhan vien sua duoc tien do viec minh phu trach",
+          page.evaluate("canEditField(taskOfCode('T-001'), 'progress') === true"))
+    check("E4 nhan vien khong sua duoc viec nguoi khac",
+          page.evaluate("canEditTask(taskOfCode('T-004')) === false"))
+    errs.clear()
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi')); renderAll()")
+    page.wait_for_timeout(150)
+    bad = [e for e in errs if "favicon" not in e]
+    check("E5 doi vai tro, ve lai toan bo khong loi", not bad, bad)
+
+    # ============ F. GHI HONG THI PHAI NOI ============
+    print("\nF. Ghi hong -> doc lai, khong giu thay doi tren man hinh")
+    res = page.evaluate("""async () => {
+      const calls = [];
+      const old = sb.from;
+      sb.from = (tbl) => { calls.push(tbl); throw new Error('gia lap mat mang'); };
+      let threw = false;
+      try { await syncTask(taskOfCode('T-001'), false, { progress: 1 }); }
+      catch (e) { threw = true; }
+      sb.from = old;
+      return { threw, calls };
+    }""")
+    check("F1 syncTask nem loi ra ngoai de nguoi goi xu ly", res["threw"] is True, res)
+    check("F2 syncTask co goi dung bang tasks", res["calls"] == ["tasks"], res["calls"])
+
+    real = [e for e in errs if "favicon" not in e]
+    check("F3 khong co promise vo nao", not real, real)
+    page.close()
+
+
+if __name__ == "__main__":
+    main()

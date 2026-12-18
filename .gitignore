@@ -73,3 +73,7 @@ tmp/
 #  bí mật (trình duyệt nào cũng thấy nó), nhưng repo này công khai và RLS chưa
 #  kiểm thử xong, nên key chưa lên đây. Mẫu nằm ở config.example.js.
 config.js
+
+#  Ban sao luu config.js ma bo kiem thu tao ra khi chay (test\test_ui.py).
+#  Binh thuong no tu xoa; day la de phong truong hop dung giua chung.
+config.js.*

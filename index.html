@@ -978,6 +978,14 @@ table.tbl tr.dim td{opacity:.52}
 </div>
 
 <div id="toasts" aria-live="polite"></div>
+
+<!-- Cấu hình kết nối của riêng từng máy: url + anonKey. KHÔNG nằm trong repo
+     (xem .gitignore); mẫu ở config.example.js. Phải nạp TRƯỚC script dưới, vì
+     script dưới đọc window.TASKBOARD_CONFIG ngay khi chạy.
+     Thiếu file này thì trình duyệt ghi một dòng 404 trong Console — đúng như
+     vậy: đây là trường hợp hỏng, và màn đăng nhập sẽ nói rõ phải làm gì. -->
+<script src="config.js"></script>
+
 <script>
 'use strict';
 /* =========================================================================
@@ -2738,7 +2746,10 @@ function enterApp(p) {
      dùng app này sẽ nhìn thấy tên phòng của chính họ, không phải của phòng đầu. */
   const dn = DEPT[p.dept] ? DEPT[p.dept].name : p.dept;
   const bn = BLOCK[p.block] ? BLOCK[p.block].name : '';
-  $('#btnTeam .txt b').textContent = dn.replace(/^Phòng\s+/i, '');
+  /* Bỏ chữ "Phòng" đầu tên vì ngay trên nó đã có nhãn "Phòng ban" rồi. Khớp cả
+     dạng có dấu lẫn không dấu — tên phòng do người ta gõ vào database, không
+     chắc lúc nào cũng bỏ dấu đúng kiểu mình đoán. */
+  $('#btnTeam .txt b').textContent = dn.replace(/^ph[òo]ng\s+/i, '');
   $('#statusPill').textContent = dn + (bn ? ' · ' + bn : '');
 
   log(`Đăng nhập: ${p.name} · ${PERM[p.perm].label} · ${dn}`, 'ok');

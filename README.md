@@ -30,6 +30,20 @@ start.cmd                            # mở http://localhost:8779
 > việc đó; nay nó đã bị gỡ. Cần trình bày khi không có mạng thì phải lấy lại bản demo từ lịch sử
 > git (commit trước `26ab4cf`), không phải từ file hiện tại.
 
+### Kiểm thử
+
+```
+test.cmd
+```
+
+54 phép thử chạy trên **Chromium thật** (Playwright), không cần Supabase — nó nạp dữ liệu giả
+**đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
+Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
+
+> **Bộ này không kiểm RLS.** Nó chạy bằng dữ liệu nhét thẳng vào bộ nhớ trình duyệt, nên mấy phép
+> thử quyền trong nó chỉ nói "giao diện có chặn", không nói "database có chặn". Hàng rào thật nằm
+> ở `db/rls-tests.sql`, phải chạy trong SQL Editor của Supabase. Hai thứ không thay thế nhau được.
+
 ### Đường ghi: database quyết định, không phải trình duyệt
 
 Mọi thao tác sửa đều gửi lên Postgres **trước**, rồi lấy **dòng DB trả về làm sự thật** và vẽ lại
@@ -304,7 +318,7 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
     - nhấn **N** → biểu mẫu tạo việc mở ra, ô PIC khoá sẵn vào Trần Thị Mai.
 16. Đăng nhập lại bằng tài khoản `truong_khoi` → có đủ mọi quyền của trưởng phòng, và trong Cài đặt danh sách vai trò có thêm lựa chọn **Trưởng khối**.
 16b. **Kiểm đường ghi thật**: sửa một việc rồi bấm Lưu → F5 → thay đổi vẫn còn (nếu mất, nghĩa là chỉ ghi vào bộ nhớ). Dời hạn một việc → chip "đã dời hạn N lần" phải tăng đúng, vì con số đó do trigger trong Postgres đếm chứ không phải trình duyệt. Đang là nhân viên mà sửa được một ô bị khoá → đó là **lỗ hổng RLS**, ghi lại và sửa ở `db/schema.sql`.
-17. F12 → Console phải sạch, không dòng đỏ nào. Nhật ký thao tác (nút ⋮ đáy sidebar) không được có dòng "GHI HỎNG" hay "Promise vỡ không ai bắt".
+17. F12 → Console phải sạch, không dòng đỏ nào (một dòng 404 của `config.js` chỉ xuất hiện khi thiếu file đó — lúc chạy đúng thì không có). Nhật ký thao tác (nút ⋮ đáy sidebar) không được có dòng "GHI HỎNG" hay "Promise vỡ không ai bắt".
 
 ## Những gì CHƯA có
 
@@ -332,11 +346,13 @@ Trạng thái GĐ 3:
 | Nạp dữ liệu mẫu `db/seed-dev.sql` | ✅ xong — 2 nhân sự, 6 việc, 7 dòng nhật ký |
 | Chạy `db/rls-tests.sql` | ⏳ **mới qua khối 0–2**, còn khối 3→10 |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
-| Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong — chưa chạy thử lần nào |
+| Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 54/54 đạt |
+| Kiểm thử đăng nhập + đọc/ghi thật trên Supabase | ⏳ chưa — cần `config.js` có key thật |
 
 Việc kế tiếp, theo đúng thứ tự:
 
 1. **Chạy nốt `db/rls-tests.sql` khối 3 → 10.** Đây là việc quan trọng nhất còn lại: anon key nằm trong trình duyệt của mọi người dùng, nên RLS là hàng rào duy nhất, mà nó mới được kiểm 3/11 khối.
-2. Mở app bằng `start.cmd`, đăng nhập, chạy lại mục [Cách kiểm thử nhanh](#cách-kiểm-thử-nhanh) trên dữ liệu thật. Toàn bộ đường ghi ở lượt này **chưa chạy thử lần nào** — chưa có môi trường chạy JavaScript trên máy để kiểm.
+2. Mở app bằng `start.cmd`, đăng nhập, chạy lại mục [Cách kiểm thử nhanh](#cách-kiểm-thử-nhanh) trên dữ liệu thật. `test.cmd` đã phủ phần giao diện và phần ánh xạ dữ liệu, nhưng **đăng nhập thật và đường ghi thật về Postgres thì chưa ai chạy** — bộ thử tự động không có key để làm việc đó.
 3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật.
 4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối".
