@@ -1,0 +1,64 @@
+# =============================================================================
+#  TaskBoard — .gitignore
+#
+#  ⚠ Repo này CÔNG KHAI (github.com/Aplin03/Task_CAQ).
+#    Thứ gì đã vào một commit là nằm ngoài vĩnh viễn: xoá ở commit sau KHÔNG gỡ
+#    được khỏi lịch sử, phải viết lại history mới sạch. Nên chặn ở đây TRƯỚC,
+#    đừng đợi lọt rồi mới chữa.
+# =============================================================================
+
+# --- Bí mật — tuyệt đối không đẩy lên (sẽ phát sinh ở GĐ 3 khi nối Supabase) --
+#  Trang web chỉ được cầm SUPABASE_URL + anon key. service_role key mà lọt ra là
+#  bỏ qua sạch RLS: đọc và sửa được dữ liệu của mọi phòng.
+#  Xem cảnh báo ở đầu db/schema.sql.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets.json
+service-account*.json
+
+#  Supabase CLI
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+#  Claude Code — settings.local.json giữ token và đường dẫn máy cá nhân
+.claude/settings.local.json
+
+# --- File do chính app sinh ra -------------------------------------------------
+#  CSV xuất từ Bảng việc, ví dụ: TaskBoard_bang_viec_2026-12-18.csv
+#  Cố ý KHÔNG chặn *.csv để sau này còn commit được dữ liệu CSV tham chiếu.
+TaskBoard_bang_viec_*.csv
+TaskBoard_toan_bo_viec_*.csv
+
+# --- Windows / OneDrive --------------------------------------------------------
+#  Repo nằm trong OneDrive nên desktop.ini và Thumbs.db rất hay chui vào.
+desktop.ini
+Thumbs.db
+ehthumbs.db
+$RECYCLE.BIN/
+*.lnk
+
+# --- Trình soạn thảo -----------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*~
+
+# --- Build & deploy (GĐ 2 lên Vercel; GĐ 5 bundle font Be Vietnam Pro) ---------
+node_modules/
+dist/
+build/
+.vercel/
+.next/
+.cache/
+
+# --- Log & file tạm ------------------------------------------------------------
+*.log
+*.tmp
+*.bak
+tmp/
