@@ -30,11 +30,13 @@
 --    an toàn trong lúc không an toàn. KHỐI 0 có để bắt đúng cái bẫy này.
 --
 --  ĐIỀU KIỆN TRƯỚC
---    Phải có sẵn 2 tài khoản thật (mục 8 của schema.sql + màn Cài đặt):
---      · username 'hung' — perm 'truong_phong', dept d1
---      · username 'mai'  — perm 'nhan_vien',    dept d1
+--    Phải có sẵn 2 tài khoản thật đã cấp (people.user_id trỏ sang auth.users):
+--      · một người perm = 'truong_phong' (hoặc 'truong_khoi'), phòng d1
+--      · một người perm = 'nhan_vien', phòng d1
 --    Cả hai phải có people.user_id trỏ sang auth.users (đã cấp tài khoản).
---    Và ít nhất một việc trong d1 do 'mai' làm PIC.
+--    Và ít nhất một việc trong d1 do người nhân viên đó làm PIC.
+--    Chạy db/seed-dev.sql là có đủ. Bộ test tra NGƯỜI THEO VAI TRÒ, không theo tên,
+--    nên ai giữ tài khoản nào cũng chạy được.
 -- =============================================================================
 
 
@@ -46,21 +48,22 @@ begin;
 
 do $$
 declare
-  u_mai uuid;
+  u_nv uuid;
   seen  uuid;
 begin
-  select user_id into u_mai from public.people where username = 'mai';
-  if u_mai is null then
-    raise exception 'FAIL/0a: chưa có người dùng ''mai'' có user_id. Đọc mục ĐIỀU KIỆN TRƯỚC.';
+  select user_id into u_nv from public.people
+   where perm = 'nhan_vien' and active and user_id is not null order by username limit 1;
+  if u_nv is null then
+    raise exception 'FAIL/0a: chưa có nhân viên nào (perm = nhan_vien) đã được cấp tài khoản. Đọc mục ĐIỀU KIỆN TRƯỚC.';
   end if;
 
   perform set_config('request.jwt.claims',
-                     json_build_object('sub', u_mai::text, 'role', 'authenticated')::text,
+                     json_build_object('sub', u_nv::text, 'role', 'authenticated')::text,
                      true);
 
   seen := auth.uid();
-  if seen is distinct from u_mai then
-    raise exception 'FAIL/0b: giả lập đăng nhập KHÔNG ăn. auth.uid() ra % mà phải ra %. Mọi phép thử sau đây sẽ cho kết quả giả — dừng lại.', seen, u_mai;
+  if seen is distinct from u_nv then
+    raise exception 'FAIL/0b: giả lập đăng nhập KHÔNG ăn. auth.uid() ra % mà phải ra %. Mọi phép thử sau đây sẽ cho kết quả giả — dừng lại.', seen, u_nv;
   end if;
   raise notice 'PASS/0b: auth.uid() = % — giả lập đăng nhập ăn.', seen;
 end $$;
@@ -76,9 +79,9 @@ begin
     raise exception 'FAIL/0d: my_person() ra null — hàm phụ trợ không tra được dòng people.';
   end if;
   if public.is_boss() then
-    raise exception 'FAIL/0e: ''mai'' bị coi là sếp. Sai perm trong bảng people.';
+    raise exception 'FAIL/0e: nhân viên dùng để thử lại bị coi là sếp. Sai perm trong bảng people.';
   end if;
-  raise notice 'PASS/0: đang đóng vai nhân viên ''mai'', RLS có hiệu lực.';
+  raise notice 'PASS/0: đang đóng vai nhân viên, RLS có hiệu lực.';
 end $$;
 
 rollback;
@@ -89,7 +92,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+       json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -115,7 +118,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+       json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -125,7 +128,7 @@ begin
   select id into t from public.tasks
    where pic_id = public.my_person() and not deleted and status <> 'done' limit 1;
   if t is null then
-    raise exception 'FAIL/2a: ''mai'' không có việc nào đang mở để thử. Tạo một việc rồi chạy lại.';
+    raise exception 'FAIL/2a: nhân viên này không có việc nào đang mở để thử. Tạo một việc rồi chạy lại.';
   end if;
 
   update public.tasks set progress = 42, actual_hours = 3.5, description = 'thử RLS'
@@ -145,7 +148,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+       json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -159,7 +162,7 @@ declare
 begin
   select id into t from public.tasks
    where pic_id = public.my_person() and not deleted limit 1;
-  if t is null then raise exception 'FAIL/3a: ''mai'' không có việc nào để thử.'; end if;
+  if t is null then raise exception 'FAIL/3a: nhân viên này không có việc nào để thử.'; end if;
 
   foreach c in array cols loop
     begin
@@ -193,7 +196,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+       json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -245,7 +248,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+       json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -283,14 +286,14 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+       json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
 do $$
 declare t uuid;
 begin
-  if not public.is_boss() then raise exception 'FAIL/6a: ''hung'' không phải sếp — sai perm.'; end if;
+  if not public.is_boss() then raise exception 'FAIL/6a: tài khoản dùng để thử không phải sếp — sai perm.'; end if;
   select id into t from public.tasks where baseline_due_date is not null and not deleted limit 1;
   if t is null then raise exception 'FAIL/6b: không có việc nào đã chốt hạn gốc để thử.'; end if;
 
@@ -311,7 +314,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+       json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -330,7 +333,7 @@ begin
 
   begin
     update public.people set perm = 'truong_khoi'
-     where username = 'mai';
+     where perm = 'nhan_vien' and dept_id = public.my_dept();
     get diagnostics n = row_count;
     if n <> 0 then raise exception 'FAIL/7b: trưởng phòng cấp được vai trưởng khối cho người khác.'; end if;
     raise notice 'PASS/7b: cấp vai trưởng khối → 0 dòng.';
@@ -348,7 +351,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+       json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
@@ -380,7 +383,7 @@ rollback;
 -- =============================================================================
 begin;
 select set_config('request.jwt.claims',
-       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+       json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true);
 set local role authenticated;
 
