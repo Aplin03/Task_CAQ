@@ -1,10 +1,11 @@
 # Kiểm thử
 
-Hai bộ, kiểm hai thứ khác hẳn nhau. Cả hai đều **không thay thế** `db/rls-tests.sql`.
+Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** `db/rls-tests.sql`.
 
 | Lệnh | Kiểm cái gì | Cần gì |
 |---|---|---|
 | `test.cmd` | Giao diện + ánh xạ dữ liệu, trên Chromium thật | không cần gì |
+| `test-build.cmd` | **Bản deploy**: `node build.js` ra đúng thứ gì | Node trên PATH, hoặc `set NODE=...` |
 | `test-rls.cmd` | **Người lạ cầm anon key thì thấy được gì** | `config.js` có `url` + `anonKey` |
 
 ---
@@ -41,6 +42,41 @@ chặn". Cũng không kiểm: đăng nhập thật, đọc/ghi thật về Postg
 
 Bộ thử **tạm ghi đè `config.js`** rồi trả lại nguyên trạng khi xong (kể cả lúc hỏng).
 Nếu máy dừng giữa chừng và còn file `config.js.bak-test` thì đổi tên nó về `config.js`.
+
+---
+
+## `test-build.cmd` — bản deploy, không phải bản chạy ở máy
+
+Bộ này tồn tại vì một khe hở cụ thể: `test.cmd` **tự viết `config.js` của riêng nó**
+rồi xoá đi khi chạy xong. Nghĩa là cái `config.js` thật sự được deploy — cái do
+`build.js` sinh ra từ biến môi trường — chưa hề được trình duyệt nào đọc thử. Hỏng ở
+đó thì chỉ lòi ra **sau khi** deploy, tức là người dùng phát hiện trước mình.
+
+Nó chạy `build.js` với key giả (đúng hình dạng JWT, `role = anon`, **không gọi mạng** —
+`createClient` chỉ dùng chuỗi, không kết nối gì cho tới lệnh truy vấn đầu tiên), rồi
+phục vụ `public/` **y nguyên**, không đụng vào `config.js`.
+
+| Khối | Phải ra kết quả gì |
+|---|---|
+| B0 | Cấu hình sai thì build **thoát mã 1**: thiếu biến, thiếu một trong hai, hoặc key có `role = service_role` |
+| B1 | `node build.js` thoát mã 0 |
+| B2 | `public/` chỉ có đúng `index.html` + `config.js`, không thừa không thiếu |
+| B3 | `public/index.html` giống bản gốc **từng byte** |
+| B4 | `public/` không lọt `db/`, `test/`, `supabase/`, `.git`, `README.md` |
+| B5–B7 | Chromium đọc được `window.TASKBOARD_CONFIG`, `url` và `anonKey` đúng **từng ký tự** |
+| B8 | Client Supabase dựng lên được từ chính config đó |
+| B9 | Ô đăng nhập mở khoá — không báo "Thiếu cấu hình" |
+| B10–B11 | Không file nào 404, Console sạch |
+
+Node không nằm trên PATH thì chỉ cho nó đường dẫn:
+
+```
+set NODE=C:\duong\dan\node.exe
+test-build.cmd
+```
+
+Khối B0 là phần quan trọng nhất: một build **"thành công" với cấu hình sai** sẽ deploy
+ra trang hỏng, và chỉ người dùng mở lên mới biết. Build đỏ thì nhìn thấy ngay trên Vercel.
 
 ---
 

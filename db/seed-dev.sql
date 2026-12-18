@@ -1,4 +1,15 @@
 -- #############################################################################
+-- ##  ⛔ ĐỪNG CHẠY FILE NÀY TRÊN PROJECT CHẠY THẬT.                          ##
+-- ##                                                                         ##
+-- ##  Từ 18/12/2026, project qgsjnn… đã được chốt là database CHẠY THẬT của   ##
+-- ##  phòng. File này nhét 6 việc mẫu T-001…T-006 vào, tức là trộn dữ liệu    ##
+-- ##  giả vào dữ liệu thật — đúng thứ db/patch-02-don-seed.sql vừa dọn đi.    ##
+-- ##  Chạy lại đây là nhét y nguyên 6 việc đó trở lại.                        ##
+-- ##                                                                         ##
+-- ##  File này chỉ dành cho một project NHÁP mới dựng.                        ##
+-- #############################################################################
+
+-- #############################################################################
 -- ##  SỬA 4 DÒNG NGAY DƯỚI ĐÂY TRƯỚC KHI BẤM RUN.                            ##
 -- ##  Thay chuỗi trong dấu nháy. Giữ nguyên phần còn lại của dòng.            ##
 -- ##  Không sửa thì script dừng ngay ở khối B và không ghi gì cả.             ##

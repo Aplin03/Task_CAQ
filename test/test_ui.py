@@ -16,6 +16,16 @@ import socketserver
 
 from playwright.sync_api import sync_playwright
 
+#  Ten cac phep thu co dau tieng Viet. Console Windows mac dinh la cp1252 nen
+#  print() se nem UnicodeEncodeError GIUA CHUNG bo kiem thu, va bao cao cuoi cung
+#  khong bao gio in ra -- tuc la bo kiem thu tu lam minh hong. Ep utf-8 ngay tu
+#  dau de chay bang test.cmd, bash hay PowerShell deu ra cung mot ket qua.
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT = os.path.abspath(sys.argv[1])
 PORT = 8791
 BASE = f"http://127.0.0.1:{PORT}"

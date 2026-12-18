@@ -77,3 +77,7 @@ config.js
 #  Ban sao luu config.js ma bo kiem thu tao ra khi chay (test\test_ui.py).
 #  Binh thuong no tu xoa; day la de phong truong hop dung giua chung.
 config.js.*
+
+#  Ket qua cua `node build.js`. Day la ban dung de deploy, sinh lai duoc tu
+#  index.html + bien moi truong, nen khong commit. Vercel tu chay build.js.
+public/

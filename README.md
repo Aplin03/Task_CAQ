@@ -32,11 +32,12 @@ start.cmd                            # mở http://localhost:8779
 
 ### Kiểm thử
 
-Ba bộ, kiểm ba thứ khác hẳn nhau. **Không bộ nào thay thế bộ nào.**
+Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế bộ nào.**
 
 | Lệnh | Kiểm cái gì | Cần gì |
 |---|---|---|
 | `test.cmd` | Giao diện + ánh xạ dữ liệu, trên Chromium thật | không cần gì |
+| `test-build.cmd` | **Bản deploy**: `node build.js` ra đúng thứ gì | Node |
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
@@ -44,12 +45,22 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. **Không bộ nào thay thế bộ n�
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
+`test-build.cmd` — 22 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
+riêng: `test.cmd` tự viết `config.js` của riêng nó rồi xoá đi, nên cái `config.js` **thật sự được
+deploy** — cái do `build.js` sinh từ biến môi trường — không hề được trình duyệt nào đọc thử. Bộ
+này chạy `build.js` với key giả (đúng hình dạng JWT, `role = anon`, không gọi mạng), phục vụ
+`public/` y nguyên, rồi mở bằng Chromium thật và kiểm `window.TASKBOARD_CONFIG` đúng từng ký tự,
+client Supabase dựng lên được, không file nào 404. Kiểm luôn `public/` **không lọt** `db/`,
+`test/`, `supabase/`, `.git`, và kiểm `build.js` **thoát mã 1** khi cấu hình sai — thiếu biến,
+hoặc key có `role = service_role`.
+
 `test-rls.cmd` — gọi **thẳng REST API** của Supabase bằng đúng một anon key, không token đăng nhập
 nào, và đòi **mọi bảng phải trả về rỗng**. Đây là câu hỏi quan trọng nhất của một repo công khai:
 anon key nằm trong trình duyệt của mọi người dùng, ai mở F12 cũng chép được.
 
-> **Hai bộ tự động không kiểm được phần lõi của RLS.** `test.cmd` nhét dữ liệu thẳng vào bộ nhớ
-> trình duyệt nên chỉ nói "giao diện có chặn", không nói "database có chặn". `test-rls.cmd` chỉ
+> **Ba bộ tự động không kiểm được phần lõi của RLS.** `test.cmd` và `test-build.cmd` nhét dữ liệu
+> thẳng vào bộ nhớ trình duyệt nên chỉ nói "giao diện có chặn", không nói "database có chặn".
+> `test-rls.cmd` chỉ
 > kiểm phía ngoài: người **chưa đăng nhập** thì không thấy gì. Câu hỏi khó hơn — nhân viên **đã
 > đăng nhập** có sửa được cột khoá không, trigger có đếm đúng `due_changes` không, hạn gốc có bị
 > sửa được không — chỉ `db/rls-tests.sql` trả lời được, và phải chạy trong SQL Editor.
@@ -72,6 +83,59 @@ Hai thứ còn chưa nối:
   `service_role` key — thứ tuyệt đối không được có mặt trong trình duyệt. Nó nằm ở Edge Function
   `supabase/functions/admin-create-user`, **chưa triển khai**.
 - **Xoá việc** chưa có trên giao diện (lược đồ dùng xoá mềm `deleted`). Hiện chỉ chuyển sang *Đã huỷ*.
+
+## Deploy lên Vercel
+
+Repo này không có `package.json`, không framework, không phụ thuộc gói nào. Vercel chỉ cần chạy
+một bước build bằng Node thuần, đã khai trong [`vercel.json`](vercel.json):
+
+| Cài đặt | Giá trị |
+|---|---|
+| Framework Preset | **Other** |
+| Build Command | `node build.js` |
+| Output Directory | `public` |
+| Install Command | *(để trống)* |
+
+### Hai biến môi trường bắt buộc
+
+Vercel → **Settings → Environment Variables**, thêm cho cả ba môi trường (Production / Preview /
+Development):
+
+| Tên | Lấy ở đâu |
+|---|---|
+| `SUPABASE_URL` | Supabase → Project Settings → API → *Project URL* |
+| `SUPABASE_ANON_KEY` | Supabase → Project Settings → API → *anon / public* |
+
+> ⛔ **`service_role` key tuyệt đối không được đặt vào đây.** Key đó bỏ qua sạch RLS, mà
+> `build.js` đưa thẳng giá trị này vào trình duyệt của mọi người. `build.js` có giải mã payload
+> JWT và **dừng build** nếu `role` khác `anon` — nhưng đó là lưới an toàn cuối, không phải chỗ để
+> thử vận may.
+
+Thiếu một trong hai biến thì **build đỏ và dừng hẳn**, cố ý như vậy: build đỏ thì nhìn thấy ngay,
+còn deploy ra một trang trắng báo "Thiếu cấu hình" thì phải có người mở mới biết.
+
+### `build.js` làm đúng hai việc
+
+1. Chép **đúng** `index.html` vào `public/`. Repo còn có `db/*.sql`, `test/`, `supabase/`, `*.cmd`
+   — không việc gì phải phục vụ chúng qua web, dù repo vốn đã công khai. Thêm file mới cho giao
+   diện thì **nhớ thêm vào mảng `COPY`**, nếu không bản deploy sẽ thiếu file mà máy mình vẫn chạy
+   ngon — kiểu hỏng chỉ lòi ra sau khi deploy.
+2. Sinh `public/config.js` từ hai biến trên, nên anon key **không nằm trong repo**.
+
+Xem trước bản deploy ở máy:
+
+```
+set SUPABASE_URL=https://....supabase.co
+set SUPABASE_ANON_KEY=eyJ...
+node build.js
+cd public && python -m http.server 8779
+```
+
+### Còn phải làm trên Supabase sau khi deploy
+
+Supabase → **Authentication → URL Configuration**, thêm domain Vercel vào **Redirect URLs**, và
+đặt **Site URL**. Chưa làm thì đăng nhập bằng mật khẩu vẫn chạy (app không dùng magic link), nhưng
+mọi luồng cần email — đặt lại mật khẩu, xác minh — sẽ trỏ về `localhost`.
 
 ## 7 màn hình
 
@@ -381,6 +445,7 @@ Trạng thái GĐ 3:
 | Áp `db/schema.sql` lên project Supabase | ✅ xong |
 | Tạo tài khoản đầu tiên bằng tay (mục 8) | ✅ xong |
 | Nạp dữ liệu mẫu `db/seed-dev.sql` | ✅ xong — 2 nhân sự, 6 việc, 7 dòng nhật ký |
+| Dọn 6 việc mẫu khỏi database chạy thật | ⬜ chưa — chạy [`db/patch-02-don-seed.sql`](db/patch-02-don-seed.sql) |
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
@@ -389,10 +454,14 @@ Trạng thái GĐ 3:
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
 | Đăng nhập thật + ghi thật về Postgres | ✅ đã chạy được |
+| Bước build cho Vercel (`build.js` + `vercel.json`) | ✅ xong |
+| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 22/22 đạt |
+| Deploy lên Vercel | ⬜ chưa — xem mục [Deploy lên Vercel](#deploy-lên-vercel) |
 
 Việc kế tiếp, theo đúng thứ tự:
 
-1. **Tắt "Allow new users to sign up" trên Dashboard**, rồi áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql). Đây là việc quan trọng nhất còn lại — xem cảnh báo ở mục [Đăng nhập & phân quyền](#đăng-nhập--phân-quyền). Xong thì `test-rls.cmd` phải ra 21/21.
-2. Mở app bằng `start.cmd`, đăng nhập, chạy lại mục [Cách kiểm thử nhanh](#cách-kiểm-thử-nhanh) trên dữ liệu thật. `test.cmd` đã phủ phần giao diện và phần ánh xạ dữ liệu, nhưng **đăng nhập thật và đường ghi thật về Postgres thì chưa ai chạy** — bộ thử tự động không có mật khẩu để làm việc đó.
+1. **Dọn 6 việc mẫu `T-001…T-006` khỏi database.** Project này nay là database **chạy thật** của phòng, mà 6 việc đó là dữ liệu bịa của `db/seed-dev.sql`. Chạy [`db/patch-02-don-seed.sql`](db/patch-02-don-seed.sql) trong SQL Editor — **mặc định file chỉ báo cáo, không xoá gì**; muốn xoá thật thì sửa `'KHONG'` → `'XOA THAT'` ở ngay đầu file. File không đụng vào bảng `people` (2 dòng đó là nhân sự thật).
+2. **Deploy lên Vercel** theo mục [Deploy lên Vercel](#deploy-lên-vercel): Build Command `node build.js`, Output Directory `public`, cộng hai biến `SUPABASE_URL` / `SUPABASE_ANON_KEY`. Xong thì thêm domain vào Supabase → Authentication → URL Configuration.
 3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật.
 4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối".
+5. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết thêm quyền đọc tên phòng/khối. Không còn gấp sau khi đã tắt tự đăng ký, nhưng vẫn nên làm.
