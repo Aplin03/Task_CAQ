@@ -84,6 +84,7 @@ begin
   raise notice 'PASS/0: đang đóng vai nhân viên, RLS có hiệu lực.';
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -91,9 +92,9 @@ rollback;
 --  KHỐI 1 — NHÂN VIÊN: đọc được việc phòng mình, không thấy phòng khác
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -110,6 +111,7 @@ begin
   raise notice 'PASS/1: đọc % việc phòng mình, 0 việc phòng khác.', n_mine;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -117,9 +119,9 @@ rollback;
 --  KHỐI 2 — NHÂN VIÊN: sửa được 6 ô trên việc mình là PIC
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -151,6 +153,7 @@ begin
   raise notice 'PASS/2: nhân viên sửa được tiến độ (% → %) / giờ thực tế / mô tả.', p_before, p_after;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -158,9 +161,9 @@ rollback;
 --  KHỐI 3 — NHÂN VIÊN: 10 ô khoá phải bị TỪ CHỐI (trigger guard_employee_fields)
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -211,6 +214,7 @@ begin
   raise notice 'PASS/3: cả %/% cột khoá đều bị từ chối.', ok, array_length(cols, 1);
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -220,9 +224,9 @@ rollback;
 --  đúng hạn (A1 OTD) và làm lại (E2) thành số trang trí.
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -265,6 +269,7 @@ begin
   end if;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -272,9 +277,9 @@ rollback;
 --  KHỐI 5 — NHÂN VIÊN: không đụng được việc người khác, không đổi PIC
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -303,6 +308,7 @@ begin
   end;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -310,9 +316,9 @@ rollback;
 --  KHỐI 6 — MỌI VAI: hạn gốc đã chốt thì không sửa được
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -331,6 +337,7 @@ begin
   end;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -346,9 +353,9 @@ rollback;
 --    khối này sẽ nói rõ nó vừa chạy nhánh nào.
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -397,6 +404,7 @@ begin
   end if;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -404,9 +412,9 @@ rollback;
 --  KHỐI 8 — MỌI VAI: không ai DELETE việc, không ai ghi tay task_events
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -429,6 +437,7 @@ begin
   end;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -436,9 +445,9 @@ rollback;
 --  KHỐI 9 — NHẬT KÝ tự ghi sau mỗi lần sửa việc
 -- =============================================================================
 begin;
-select set_config('request.jwt.claims',
+do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
-                         'role', 'authenticated')::text, true);
+                         'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
 do $$
@@ -454,6 +463,7 @@ begin
   raise notice 'PASS/9: nhật ký % → % dòng.', before_n, after_n;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
 
 
@@ -489,4 +499,5 @@ begin
   end;
 end $$;
 
+select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
 rollback;
