@@ -730,7 +730,7 @@ table.tbl tr.dim td{opacity:.52}
         Ưu tiên</button>
       <button data-v="obj">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h12l-2.6 4L17 12H5"/></svg>
-        Kế hoạch niên độ</button>
+        Kế hoạch</button>
 
       <div class="navsec">Hệ thống<span class="ln"></span></div>
       <button data-v="settings">
@@ -945,7 +945,7 @@ table.tbl tr.dim td{opacity:.52}
           </div>
 
           <div class="card sett" style="margin-bottom:14px">
-            <div class="phead"><h2>Danh sách nội dung kế hoạch niên độ</h2><span class="n" id="setObjN">0</span></div>
+            <div class="phead"><h2>Danh sách nội dung kế hoạch</h2><span class="n" id="setObjN">0</span></div>
             <div class="tblwrap" style="border:0;border-radius:0;box-shadow:none">
               <table class="tbl" id="setObj"></table>
             </div>
@@ -1126,7 +1126,7 @@ const SEED_PEOPLE = [
   { id: 'p9', name: 'Trương Hải Đăng',  role: 'Giám đốc khối',        team: 'Khối',     wip: 2, cap: 10, perm: 'truong_khoi',  dept: 'd1', block: 'k1', username: 'dang',  active: true }
 ];
 
-/* ---------- Dữ liệu giả: nội dung kế hoạch niên độ ---------- */
+/* ---------- Dữ liệu giả: nội dung kế hoạch ---------- */
 const SEED_OBJ = [
   { id: 'o1', name: 'Hoàn tất kế hoạch canh tác 2027',        owner: 'p1', quarter: '2026', dept: 'd1' },
   { id: 'o2', name: 'Số hoá nhật ký canh tác toàn nông trường', owner: 'p4', quarter: '2026', dept: 'd1' },
@@ -2125,7 +2125,7 @@ function renderEisen(M) {
 }
 
 /* =========================================================================
-   7. KẾ HOẠCH NIÊN ĐỘ
+   7. KẾ HOẠCH
    Kế hoạch 1 năm của phòng: mỗi dòng là một NỘI DUNG kế hoạch, gập/mở ra
    danh sách việc đang phục vụ nội dung đó. Màn chỉ theo dõi — bấm một việc
    mở ô chi tiết ở chế độ chỉ xem (xem canEditTask).
@@ -2568,7 +2568,7 @@ function renderSettings() {
       </tr>`;
     }).join('') + '</tbody>';
 
-  /* ---- nội dung kế hoạch niên độ ---- */
+  /* ---- nội dung kế hoạch ---- */
   $('#setObjN').textContent = myObjectives().length;
   $('#setObj').innerHTML =
     `<thead><tr><th>Tên nội dung kế hoạch</th><th style="width:110px">Niên độ</th><th style="width:210px">Phụ trách</th>
@@ -2721,7 +2721,7 @@ function editMaster(el) {
    ========================================================================= */
 const VIEW_TITLE = {
   dash: 'Tổng quan', table: 'Bảng việc', kanban: 'Kanban', gantt: 'Gantt',
-  eisen: 'Ưu tiên', obj: 'Kế hoạch niên độ', settings: 'Cài đặt'
+  eisen: 'Ưu tiên', obj: 'Kế hoạch', settings: 'Cài đặt'
 };
 /** tab phía trên ánh xạ sang view nào */
 const TAB_VIEW = { dash: 'dash', mine: 'table' };

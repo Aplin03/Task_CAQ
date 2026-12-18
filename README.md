@@ -23,7 +23,7 @@ hoặc gõ tay — mọi tài khoản demo đều dùng mật khẩu `111`. Xem 
 | Kanban | 5 cột việc + lọc theo PIC + **kéo thẻ đổi trạng thái** (chỉ trạng thái, có hộp xác nhận) |
 | Gantt | *chỉ theo dõi* — hạn gốc (baseline), mũi tên phụ thuộc, đường găng, đường "hôm nay" |
 | Ưu tiên | *chỉ theo dõi* — ma trận Eisenhower 4 ô |
-| **Kế hoạch niên độ** | *chỉ theo dõi* — kế hoạch 1 năm của phòng: mỗi nội dung gập/mở ra danh sách việc phục vụ nội dung đó |
+| **Kế hoạch** | *chỉ theo dõi* — kế hoạch 1 năm của phòng: mỗi nội dung gập/mở ra danh sách việc phục vụ nội dung đó |
 | Cài đặt | dữ liệu nền (nhân sự + tài khoản, nội dung kế hoạch) — **chỉ trưởng phòng / trưởng khối thấy nút này** |
 
 ## Giao diện & thao tác
@@ -39,7 +39,7 @@ Thiết kế theo mẫu dashboard SaaS (light theme), xanh lá Agris `#00702A` l
 
 ### Chỉ Bảng việc được sửa thông tin công việc
 
-Mọi màn còn lại (Tổng quan · Kanban · Gantt · Ưu tiên · Kế hoạch niên độ) là **chỉ theo dõi**, với **một ngoại lệ duy nhất: kéo thẻ trên Kanban để đổi trạng thái**. Cụ thể:
+Mọi màn còn lại (Tổng quan · Kanban · Gantt · Ưu tiên · Kế hoạch) là **chỉ theo dõi**, với **một ngoại lệ duy nhất: kéo thẻ trên Kanban để đổi trạng thái**. Cụ thể:
 
 - Bấm một việc ở bất kỳ màn nào ngoài Bảng việc → ô chi tiết mở ở chế độ **chỉ xem**: mọi ô nhập bị khoá, không có nút Lưu, `⌘↵` không ghi gì, nút "Huỷ" đổi thành "Đóng", đầu ô ghi rõ chữ **chỉ xem**. Kanban cũng vậy — bấm thẻ chỉ để xem.
 - **Kanban vẫn kéo thẻ sang cột khác để đổi trạng thái.** Đây là thứ duy nhất sửa được ngoài Bảng việc, và nó chỉ đổi *trạng thái*, không đụng tới tên việc, PIC, hạn, tiến độ hay bất kỳ nội dung nào khác.
@@ -60,7 +60,7 @@ Mọi màn còn lại (Tổng quan · Kanban · Gantt · Ưu tiên · Kế hoạ
 
 > Đánh đổi đã biết: màn **Ưu tiên** mất chức năng kéo-thả vốn là lý do tồn tại chính của nó; giờ nó là bảng theo dõi phân bổ Eisenhower, không phải công cụ thao tác.
 
-**Không có chú thích hướng dẫn trên màn hình.** Mọi câu giải thích dưới tiêu đề, dòng hướng dẫn thao tác và phụ đề đầu trang đã được gỡ. Thứ duy nhất còn lại là **legend** của biểu đồ: Tổng quan (hoàn thành / tạo mới, donut trạng thái), Gantt (thực tế · hạn gốc · đường găng · hôm nay). Màn Kế hoạch niên độ không còn biểu đồ nào. Cách thao tác nằm ở README này, không nằm trên giao diện.
+**Không có chú thích hướng dẫn trên màn hình.** Mọi câu giải thích dưới tiêu đề, dòng hướng dẫn thao tác và phụ đề đầu trang đã được gỡ. Thứ duy nhất còn lại là **legend** của biểu đồ: Tổng quan (hoàn thành / tạo mới, donut trạng thái), Gantt (thực tế · hạn gốc · đường găng · hôm nay). Màn Kế hoạch không còn biểu đồ nào. Cách thao tác nằm ở README này, không nằm trên giao diện.
 
 ## Động cơ chỉ số (chạy ngầm, không có màn hình riêng)
 
@@ -70,7 +70,7 @@ Mọi màn còn lại (Tổng quan · Kanban · Gantt · Ưu tiên · Kế hoạ
 - **D. Giá trị & ưu tiên** — D1★ công sức vào ô Q2 · D2 việc phát sinh · D3 tiến độ nội dung kế hoạch · D4 phân bổ loại việc
 - **E. Kỷ luật dữ liệu** — E1 điểm sạch dữ liệu · E2 làm lại · E3 bị chặn · E4 độ chính xác ước lượng · E5 nguyên nhân trễ
 
-**Trang "Chỉ số & Báo cáo" đã được gỡ bỏ theo yêu cầu.** Hàm `computeMetrics()` vẫn còn trong mã vì các màn hình khác cần nó (đường găng ở Gantt, tồn giờ khi nhóm theo PIC ở Bảng việc, tiến độ ở Kế hoạch niên độ). **Dải "Việc đang trên tay / giới hạn" ở đầu màn Kanban cũng đã gỡ** — giới hạn WIP giờ chỉ xuất hiện đúng lúc cần: dòng ⚠ trong hộp xác nhận khi kéo thẻ làm ai đó vượt limit, và thông báo nổi sau khi ghi. Không còn màn hình nào hiển thị 19 chỉ số này, cũng không còn ô "chọn kỳ" ở đầu trang vì không màn nào dùng tới.
+**Trang "Chỉ số & Báo cáo" đã được gỡ bỏ theo yêu cầu.** Hàm `computeMetrics()` vẫn còn trong mã vì các màn hình khác cần nó (đường găng ở Gantt, tồn giờ khi nhóm theo PIC ở Bảng việc, tiến độ ở màn Kế hoạch). **Dải "Việc đang trên tay / giới hạn" ở đầu màn Kanban cũng đã gỡ** — giới hạn WIP giờ chỉ xuất hiện đúng lúc cần: dòng ⚠ trong hộp xác nhận khi kéo thẻ làm ai đó vượt limit, và thông báo nổi sau khi ghi. Không còn màn hình nào hiển thị 19 chỉ số này, cũng không còn ô "chọn kỳ" ở đầu trang vì không màn nào dùng tới.
 
 ## "Việc cần làm hôm nay" trên Tổng quan
 
@@ -84,9 +84,11 @@ Một việc vào bảng khi nó đang mở (chưa xong, chưa huỷ) và thoả
 
 Sắp theo hạn tăng dần nên việc trễ nhất nằm trên cùng. Thanh tiến độ đỏ khi quá hạn, xanh khi còn hạn. Chọn "Việc của tôi" để chỉ xem việc mình làm PIC.
 
-## Kế hoạch niên độ
+## Kế hoạch
 
-Màn này là **kế hoạch một năm của phòng** (trước đây là "Mục tiêu quý"). Mỗi dòng là một **nội dung kế hoạch**; bấm vào dòng để **gập/mở** ra danh sách việc đang phục vụ nội dung đó.
+Màn này là **kế hoạch một năm của phòng** (từng mang tên "Mục tiêu quý", rồi "Kế hoạch niên độ"). Mỗi dòng là một **nội dung kế hoạch**; bấm vào dòng để **gập/mở** ra danh sách việc đang phục vụ nội dung đó.
+
+> ℹ️ Trong sidebar, màn **Kế hoạch** nằm trong nhóm cũng tên **Kế hoạch** (cùng Gantt và Ưu tiên) — hai chữ trùng nhau. Muốn hết trùng thì đổi tên nhóm, ví dụ thành "Hoạch định".
 
 **Dòng tiêu đề mỗi nội dung** cho biết: tên nội dung · niên độ (năm) · người phụ trách · số việc · tổng giờ ước lượng, kèm các nhãn `n xong` / `n đang chạy` / `n trễ`, thanh tiến độ và **% hoàn thành** (= số việc xong / tổng việc của nội dung đó). Nội dung chưa có việc nào đang chạy mà cũng chưa xong thì gắn nhãn ⚠ **chưa khởi động**.
 
@@ -171,7 +173,7 @@ Màn **Cài đặt** (nhóm "Hệ thống" ở sidebar) chỉ hiện với **tr�
 
 - **Danh sách nhân sự & tài khoản** — họ tên, **tên đăng nhập**, **vai trò hệ thống**, chức danh, tổ, WIP tối đa, năng lực giờ/tuần. Sửa tại chỗ, lưu ngay khi rời ô.
 - **Thêm tài khoản** — hàng cuối bảng: họ tên + tên đăng nhập + vai trò + chức danh + tổ + WIP + giờ/tuần. Mật khẩu khởi tạo trong bản demo là `111`.
-- **Danh sách nội dung kế hoạch niên độ** — tên nội dung, niên độ (năm), người phụ trách.
+- **Danh sách nội dung kế hoạch** — tên nội dung, niên độ (năm), người phụ trách.
 - **Danh mục cố định trong mã nguồn** — trạng thái việc, loại việc, ô ưu tiên, nhãn nguyên nhân trễ. Chỉ xem; muốn đổi phải sửa mã.
 
 **Mã PIN `111` cũ đã bỏ hẳn.** Mục này nay khoá bằng vai trò, không còn hỏi mã nào.
@@ -215,7 +217,7 @@ File SQL để dán vào Supabase SQL Editor ở giai đoạn sau: bảng `block
 9. Bấm thẳng vào một thẻ Kanban (không kéo) → modal mở ở chế độ **chỉ xem**.
 10. **Ưu tiên**: thử kéo 1 thẻ sang ô Eisenhower khác → phải không kéo được.
 11. **Gantt**: đổi Phóng to ngày/tuần/tháng, kéo 1 thanh ngang → thanh đứng yên, ngày không đổi.
-12. **Kế hoạch niên độ**: màn mở ra là 5 nội dung gập sẵn, **không có biểu đồ nào**. Bấm một nội dung → xổ ra bảng việc con (tên việc · PIC · tiến độ % · hạn). Bấm một việc con → modal **chỉ xem**. Để nguyên nội dung đang mở rồi sang màn khác và quay lại → vẫn mở.
+12. **Kế hoạch**: màn mở ra là 5 nội dung gập sẵn, **không có biểu đồ nào**. Bấm một nội dung → xổ ra bảng việc con (tên việc · PIC · tiến độ % · hạn). Bấm một việc con → modal **chỉ xem**. Để nguyên nội dung đang mở rồi sang màn khác và quay lại → vẫn mở.
 13. **Bảng việc**: mở 1 việc → sửa tên, dời hạn, bấm Lưu → được. Mở lại việc đó → modal hiện chip "đã dời hạn 1 lần" và "lệch +N ngày".
 14. **Bảng việc**: bấm "⤓ CSV đang lọc" và "⤓ CSV toàn bộ" → mở bằng Excel, tiếng Việt không lỗi font.
 15. **Phân quyền — đăng xuất** (nút mũi tên ở đáy sidebar) rồi đăng nhập lại bằng `mai` / `111`:
