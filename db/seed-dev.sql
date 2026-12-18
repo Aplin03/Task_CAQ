@@ -24,11 +24,16 @@
 --  CẤU HÌNH — ĐIỀN 4 DÒNG NÀY TRƯỚC KHI RUN
 --  Người thứ nhất là ADMIN cao nhất (perm = truong_khoi), người thứ hai là nhân viên.
 --  Tên đăng nhập tự suy ra từ phần trước dấu @ của email (ho.ten@… → ho.ten).
+--
+--  ⚠ Thay cả chuỗi trong dấu nháy, GIỮ NGUYÊN phần còn lại của dòng.
+--    Ví dụ:  select set_config('taskboard.email_admin', 'ho.ten@cong-ty.vn', true);
 -- =============================================================================
-select set_config('taskboard.email_admin', 'DIEN_EMAIL_ADMIN', false);
-select set_config('taskboard.ten_admin',   'DIEN_HO_TEN_ADMIN', false);
-select set_config('taskboard.email_nv', 'DIEN_EMAIL_NHAN_VIEN',    false);
-select set_config('taskboard.ten_nv',   'DIEN_HO_TEN_NHAN_VIEN',   false);
+begin;   -- cả file chạy trong MỘT giao dịch, xem ghi chú ở cuối file
+
+select set_config('taskboard.email_admin', 'DIEN_EMAIL_ADMIN',      true);
+select set_config('taskboard.ten_admin',   'DIEN_HO_TEN_ADMIN',     true);
+select set_config('taskboard.email_nv',    'DIEN_EMAIL_NHAN_VIEN',  true);
+select set_config('taskboard.ten_nv',      'DIEN_HO_TEN_NHAN_VIEN', true);
 
 
 -- =============================================================================
@@ -99,8 +104,16 @@ begin
   e_tp := current_setting('taskboard.email_admin', true);
   e_nv := current_setting('taskboard.email_nv', true);
 
-  if e_tp is null or e_nv is null or e_tp like 'DIEN_%' or e_nv like 'DIEN_%' then
-    raise exception 'CHƯA ĐIỀN CẤU HÌNH: sửa 4 dòng ở khối CẤU HÌNH đầu file rồi Run lại.';
+  -- Hai nguyên nhân KHÁC HẲN NHAU, phải báo khác nhau. Bản trước gộp làm một câu
+  -- nên không biết đằng nào mà lần.
+  if e_tp like 'DIEN_%' or e_nv like 'DIEN_%' then
+    raise exception
+      'CHƯA ĐIỀN CẤU HÌNH: 4 dòng ở khối CẤU HÌNH đầu file vẫn đang là chỗ trống (% / %). Thay chuỗi trong dấu nháy bằng email thật rồi Run lại.',
+      e_tp, e_nv;
+  end if;
+  if e_tp is null or e_nv is null then
+    raise exception
+      'CẤU HÌNH KHÔNG GIỮ ĐƯỢC QUA CÂU LỆNH: set_config đã chạy nhưng current_setting ra null. Nghĩa là mấy câu lệnh không nằm chung một phiên (trình gộp kết nối). Kiểm xem dòng "begin;" ở khối CẤU HÌNH có bị xoá không, và nhớ Run CẢ FILE một lượt chứ đừng bôi đen từng đoạn.';
   end if;
   if e_tp = e_nv then
     raise exception 'Hai email giống nhau (%). Cần hai tài khoản khác nhau mới thử được phân quyền.', e_tp;
@@ -239,3 +252,17 @@ select
   (select baseline_due_date from public.tasks where dept_id='d1' and code='T-002') as t002_han_goc,
   (select due_date          from public.tasks where dept_id='d1' and code='T-002') as t002_han_hien_tai,
   (select due_changes       from public.tasks where dept_id='d1' and code='T-002') as t002_so_lan_doi_han;
+
+commit;
+-- =============================================================================
+--  VÌ SAO CẢ FILE NẰM TRONG MỘT GIAO DỊCH
+--    Bốn dòng CẤU HÌNH đặt giá trị bằng set_config, rồi các khối sau đọc lại bằng
+--    current_setting. Hai việc đó chỉ gặp được nhau nếu cùng MỘT PHIÊN kết nối.
+--    Supabase đi qua trình gộp kết nối (Supavisor); ở chế độ gộp theo giao dịch,
+--    mỗi giao dịch có thể rơi vào một kết nối khác nhau — lúc đó câu lệnh sau không
+--    thấy giá trị câu lệnh trước vừa đặt, và khối B báo "CẤU HÌNH KHÔNG GIỮ ĐƯỢC".
+--    begin/commit gói tất cả thành một giao dịch nên chắc chắn chung một kết nối.
+--    Thêm một cái lợi: có khối nào hỏng thì KHÔNG để lại dữ liệu nửa vời — sửa
+--    rồi Run lại từ đầu, không phải dọn tay.
+--    Hệ quả: phải Run CẢ FILE một lượt. Bôi đen từng đoạn rồi Run là hỏng.
+-- =============================================================================
