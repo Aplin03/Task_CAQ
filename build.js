@@ -21,7 +21,7 @@ const OUT = path.join(__dirname, 'public');
 /* Chỉ những file này ra web. Thêm file mới cho giao diện thì nhớ thêm vào đây,
    nếu không bản deploy sẽ thiếu file mà máy anh vẫn chạy ngon — kiểu hỏng chỉ
    lòi ra sau khi deploy. */
-const COPY = ['index.html'];
+const COPY = ['index.html', 'logo.png', 'favicon.png'];
 
 const url = process.env.SUPABASE_URL || '';
 const key = process.env.SUPABASE_ANON_KEY || '';

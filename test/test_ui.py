@@ -213,6 +213,11 @@ def run(browser, cfg):
     check("C9 ten phong lay tu database, bo chu 'Phong' dau",
           page.inner_text("#btnTeam .txt b").strip() == "Ke hoach - Ky thuat",
           page.inner_text("#btnTeam .txt b"))
+    #  O vuong canh ten phong phai la chu cai dau cua CHINH phong do, khong phai
+    #  chu cung "T" nhu truoc. Logo CAQ da nam ngay tren no roi.
+    check("C9b o vuong canh ten phong lay chu cai dau cua phong",
+          page.inner_text("#btnTeam .logo").strip() == "K",
+          page.inner_text("#btnTeam .logo"))
     check("C10 the trang thai lay tu database",
           "Khoi Nong nghiep" in page.inner_text("#statusPill"), page.inner_text("#statusPill"))
 

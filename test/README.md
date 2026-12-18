@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-54 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+55 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):

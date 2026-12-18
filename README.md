@@ -41,11 +41,11 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 54 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 55 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
-`test-build.cmd` — 22 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
+`test-build.cmd` — 26 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
 riêng: `test.cmd` tự viết `config.js` của riêng nó rồi xoá đi, nên cái `config.js` **thật sự được
 deploy** — cái do `build.js` sinh từ biến môi trường — không hề được trình duyệt nào đọc thử. Bộ
 này chạy `build.js` với key giả (đúng hình dạng JWT, `role = anon`, không gọi mạng), phục vụ
@@ -84,6 +84,25 @@ Hai thứ còn chưa nối:
   `supabase/functions/admin-create-user`, **chưa triển khai**.
 - **Xoá việc** chưa có trên giao diện (lược đồ dùng xoá mềm `deleted`). Hiện chỉ chuyển sang *Đã huỷ*.
 
+## Logo
+
+| File | Dùng ở đâu |
+|---|---|
+| `logo.png` | 360×134, nền trong suốt — màn đăng nhập và đầu sidebar |
+| `favicon.png` | 180×180 — tab trình duyệt và biểu tượng khi lưu về màn hình chính |
+
+Cả hai sinh ra từ ảnh logo CAQ gốc: nền trắng đục được loang từ mép vào để thành trong suốt
+(**loang từ mép**, không quét cả ảnh — lòng trong của chữ Q cũng màu trắng và là một phần thiết
+kế, quét cả ảnh sẽ đục thủng nó), cắt viền thừa, rồi giảm xuống bảng màu 8-bit: 9 KB và 4 KB thay
+vì 58 KB và 26 KB, mắt thường không phân biệt được.
+
+`favicon.png` cắt riêng chữ **Q** — nhồi cả "CAQ" vào ô 16×16 thì không ai đọc nổi. Vòng tròn chữ
+Q bị chữ A che một phần trong ảnh gốc nên mép trái hơi khuyết; có file logo dạng SVG hoặc bản
+chỉ-biểu-tượng thì làm lại sẽ gọn hơn.
+
+Thay logo: đè hai file này rồi chạy `test-build.cmd`. **Đừng** đổi tên file, vì
+`index.html` và mảng `COPY` trong `build.js` đều gọi đúng hai tên đó.
+
 ## Deploy lên Vercel
 
 Repo này không có `package.json`, không framework, không phụ thuộc gói nào. Vercel chỉ cần chạy
@@ -116,10 +135,11 @@ còn deploy ra một trang trắng báo "Thiếu cấu hình" thì phải có ng
 
 ### `build.js` làm đúng hai việc
 
-1. Chép **đúng** `index.html` vào `public/`. Repo còn có `db/*.sql`, `test/`, `supabase/`, `*.cmd`
-   — không việc gì phải phục vụ chúng qua web, dù repo vốn đã công khai. Thêm file mới cho giao
-   diện thì **nhớ thêm vào mảng `COPY`**, nếu không bản deploy sẽ thiếu file mà máy mình vẫn chạy
-   ngon — kiểu hỏng chỉ lòi ra sau khi deploy.
+1. Chép **đúng** `index.html`, `logo.png`, `favicon.png` vào `public/`. Repo còn có `db/*.sql`,
+   `test/`, `supabase/`, `*.cmd` — không việc gì phải phục vụ chúng qua web, dù repo vốn đã công
+   khai. Thêm file mới cho giao diện thì **nhớ thêm vào mảng `COPY`** trong `build.js`, nếu không
+   bản deploy sẽ thiếu file mà máy mình vẫn chạy ngon, vì ở máy file nằm ngay cạnh `index.html`
+   — kiểu hỏng chỉ lòi ra sau khi deploy. Khối B2/B3b/B10a của `test-build.cmd` canh đúng chỗ này.
 2. Sinh `public/config.js` từ hai biến trên, nên anon key **không nằm trong repo**.
 
 Xem trước bản deploy ở máy:
@@ -449,13 +469,13 @@ Trạng thái GĐ 3:
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 54/54 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 55/55 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
 | Đăng nhập thật + ghi thật về Postgres | ✅ đã chạy được |
 | Bước build cho Vercel (`build.js` + `vercel.json`) | ✅ xong |
-| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 22/22 đạt |
+| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 26/26 đạt |
 | Deploy lên Vercel | ⬜ chưa — xem mục [Deploy lên Vercel](#deploy-lên-vercel) |
 
 Việc kế tiếp, theo đúng thứ tự:

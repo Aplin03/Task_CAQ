@@ -50,7 +50,7 @@ FAKE_KEY = (
 )
 
 #  Dung nhung thu nay duoc ra web, khong hon.
-CHO_PHEP = {"index.html", "config.js"}
+CHO_PHEP = {"index.html", "config.js", "logo.png", "favicon.png"}
 
 passed, failed = [], []
 
@@ -129,6 +129,9 @@ def main():
           "thua/thieu: " + str(co ^ CHO_PHEP))
     check("B3 index.html giong het ban goc tung byte",
           sha(os.path.join(OUT, "index.html")) == sha(os.path.join(ROOT, "index.html")))
+    for anh in ("logo.png", "favicon.png"):
+        check(f"B3b {anh} giong ban goc tung byte",
+              sha(os.path.join(OUT, anh)) == sha(os.path.join(ROOT, anh)))
     for cam in ("db", "test", "supabase", ".git", "config.example.js", "README.md"):
         check(f"B4 public/ khong chua {cam}", not os.path.exists(os.path.join(OUT, cam)))
 
@@ -157,6 +160,20 @@ def main():
 
         check("B9 o dang nhap mo khoa (khong bao 'Thieu cau hinh')",
               page.is_enabled("#btnLogin") and page.is_enabled("#luser"))
+        #  Quen them file vao mang COPY cua build.js la kieu hong chi lo ra sau
+        #  khi deploy: o may van chay ngon vi file nam ngay canh index.html.
+        tai = page.evaluate("""() => {
+            const r = {};
+            document.querySelectorAll('img').forEach(i => {
+              r[i.getAttribute('src')] = i.complete && i.naturalWidth > 0;
+            });
+            const ic = document.querySelector('link[rel=icon]');
+            r['__favicon'] = ic ? ic.getAttribute('href') : null;
+            return r;
+        }""")
+        check("B10a moi <img> deu tai duoc anh that", tai and all(
+            v for k, v in tai.items() if k != "__favicon"), tai)
+        check("B10b co khai bao favicon", tai.get("__favicon") == "favicon.png", tai)
         check("B10 khong co file nao 404", not bad, bad)
         check("B11 console sach", not errs, errs)
         browser.close()
