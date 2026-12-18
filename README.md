@@ -32,17 +32,27 @@ start.cmd                            # mở http://localhost:8779
 
 ### Kiểm thử
 
-```
-test.cmd
-```
+Ba bộ, kiểm ba thứ khác hẳn nhau. **Không bộ nào thay thế bộ nào.**
 
-54 phép thử chạy trên **Chromium thật** (Playwright), không cần Supabase — nó nạp dữ liệu giả
+| Lệnh | Kiểm cái gì | Cần gì |
+|---|---|---|
+| `test.cmd` | Giao diện + ánh xạ dữ liệu, trên Chromium thật | không cần gì |
+| `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
+| `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
+
+`test.cmd` — 54 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
-> **Bộ này không kiểm RLS.** Nó chạy bằng dữ liệu nhét thẳng vào bộ nhớ trình duyệt, nên mấy phép
-> thử quyền trong nó chỉ nói "giao diện có chặn", không nói "database có chặn". Hàng rào thật nằm
-> ở `db/rls-tests.sql`, phải chạy trong SQL Editor của Supabase. Hai thứ không thay thế nhau được.
+`test-rls.cmd` — gọi **thẳng REST API** của Supabase bằng đúng một anon key, không token đăng nhập
+nào, và đòi **mọi bảng phải trả về rỗng**. Đây là câu hỏi quan trọng nhất của một repo công khai:
+anon key nằm trong trình duyệt của mọi người dùng, ai mở F12 cũng chép được.
+
+> **Hai bộ tự động không kiểm được phần lõi của RLS.** `test.cmd` nhét dữ liệu thẳng vào bộ nhớ
+> trình duyệt nên chỉ nói "giao diện có chặn", không nói "database có chặn". `test-rls.cmd` chỉ
+> kiểm phía ngoài: người **chưa đăng nhập** thì không thấy gì. Câu hỏi khó hơn — nhân viên **đã
+> đăng nhập** có sửa được cột khoá không, trigger có đếm đúng `due_changes` không, hạn gốc có bị
+> sửa được không — chỉ `db/rls-tests.sql` trả lời được, và phải chạy trong SQL Editor.
 
 ### Đường ghi: database quyết định, không phải trình duyệt
 
@@ -344,11 +354,12 @@ Trạng thái GĐ 3:
 | Áp `db/schema.sql` lên project Supabase | ✅ xong |
 | Tạo tài khoản đầu tiên bằng tay (mục 8) | ✅ xong |
 | Nạp dữ liệu mẫu `db/seed-dev.sql` | ✅ xong — 2 nhân sự, 6 việc, 7 dòng nhật ký |
-| Chạy `db/rls-tests.sql` | ⏳ **mới qua khối 0–2**, còn khối 3→10 |
+| Chạy `db/rls-tests.sql` | ⏳ **chưa xác nhận hết** — các dòng kết quả nay có ghi số khối, chạy lại để biết chắc |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
 | Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 54/54 đạt |
-| Kiểm thử đăng nhập + đọc/ghi thật trên Supabase | ⏳ chưa — cần `config.js` có key thật |
+| Kiểm anon key không đọc được gì (`test-rls.cmd`) | ⏳ chưa chạy — `config.js` chưa có key |
+| Kiểm đăng nhập + đọc/ghi thật bằng tay | ⏳ chưa |
 
 Việc kế tiếp, theo đúng thứ tự:
 

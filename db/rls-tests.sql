@@ -12,12 +12,18 @@
 --    begin; … rollback;), không dán cả file rồi Run một phát: SQL Editor gộp
 --    nhiều giao dịch lại thì "set local" của khối này rò sang khối kia.
 --  ĐỌC KẾT QUẢ THẾ NÀO
---    Chạy từng khối, rồi nhìn vào ô kết quả:
---      · "Success. No rows returned"  →  ĐẠT. Mọi phép thử trong khối đều qua.
+--    Mỗi khối kết thúc bằng một dòng kết quả CÓ GHI SỐ KHỐI. Nhìn vào ô kết quả:
+--      · "ĐẠT — khối N qua. Còn khối N+1 → 10."  →  khối N đạt, chạy tiếp khối sau.
+--      · "ĐẠT — khối 10. ĐÂY LÀ KHỐI CUỐI…"      →  đã chạy hết, không khối nào hỏng.
 --      · Một câu lỗi đỏ bắt đầu bằng "FAIL/…"  →  HỎNG, và mã sau FAIL/ chỉ đúng
 --        phép thử nào hỏng (ví dụ FAIL/4b = nhân viên lùi được done_date).
 --      · Một câu lỗi KHÔNG bắt đầu bằng FAIL/  →  lỗi SQL của chính file test,
 --        không phải lỗ hổng phân quyền. Báo lại để sửa file.
+--
+--    ⚠ Số khối có trong dòng kết quả là CỐ Ý. Trước đây 11 khối trả về cùng một
+--      câu "ĐẠT" giống hệt nhau, nên nhìn vào kết quả không tài nào biết được mình
+--      vừa chạy khối nào, hay đã chạy hết chưa. Một dòng ĐẠT mà không biết của khối
+--      nào thì không chứng minh được gì cả.
 --    Các dòng NOTICE 'PASS/…' chỉ là thông tin thêm; SQL Editor có khi không hiện
 --    chúng, nên ĐỪNG lấy "không thấy chữ PASS" làm dấu hiệu hỏng. Dấu hiệu hỏng
 --    duy nhất là câu lỗi.
@@ -84,7 +90,7 @@ begin
   raise notice 'PASS/0: đang đóng vai nhân viên, RLS có hiệu lực.';
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 0 qua. Còn khối 1 → 10.' as ket_qua;
 rollback;
 
 
@@ -111,7 +117,7 @@ begin
   raise notice 'PASS/1: đọc % việc phòng mình, 0 việc phòng khác.', n_mine;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 1 qua. Còn khối 2 → 10.' as ket_qua;
 rollback;
 
 
@@ -153,7 +159,7 @@ begin
   raise notice 'PASS/2: nhân viên sửa được tiến độ (% → %) / giờ thực tế / mô tả.', p_before, p_after;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 2 qua. Còn khối 3 → 10.' as ket_qua;
 rollback;
 
 
@@ -214,7 +220,7 @@ begin
   raise notice 'PASS/3: cả %/% cột khoá đều bị từ chối.', ok, array_length(cols, 1);
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 3 qua. Còn khối 4 → 10.' as ket_qua;
 rollback;
 
 
@@ -269,7 +275,7 @@ begin
   end if;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 4 qua. Còn khối 5 → 10.' as ket_qua;
 rollback;
 
 
@@ -308,7 +314,7 @@ begin
   end;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 5 qua. Còn khối 6 → 10.' as ket_qua;
 rollback;
 
 
@@ -337,7 +343,7 @@ begin
   end;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 6 qua. Còn khối 7 → 10.' as ket_qua;
 rollback;
 
 
@@ -404,7 +410,7 @@ begin
   end if;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 7 qua. Còn khối 8 → 10.' as ket_qua;
 rollback;
 
 
@@ -437,7 +443,7 @@ begin
   end;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 8 qua. Còn khối 9 → 10.' as ket_qua;
 rollback;
 
 
@@ -463,7 +469,7 @@ begin
   raise notice 'PASS/9: nhật ký % → % dòng.', before_n, after_n;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 9 qua. Còn khối 10 → 10.' as ket_qua;
 rollback;
 
 
@@ -499,5 +505,5 @@ begin
   end;
 end $$;
 
-select 'ĐẠT — mọi phép thử trong khối này đều qua.' as ket_qua;
+select 'ĐẠT — khối 10. ĐÂY LÀ KHỐI CUỐI: thấy đúng dòng này nghĩa là cả 11 khối 0→10 đã chạy và không khối nào ném FAIL.' as ket_qua;
 rollback;
