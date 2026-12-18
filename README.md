@@ -497,8 +497,22 @@ dùng `localStorage`, để không có mẩu đăng nhập nào nằm lại trê
 mật khẩu, không giữ bản sao nào, và **không lưu phiên**: tải lại trang là phải đăng nhập lại
 (`persistSession: false`) — cố ý, để không có token nào nằm lại trên máy dùng chung.
 
-Tài khoản đầu tiên tạo bằng tay theo mục 8 trong `db/schema.sql`. Những tài khoản sau cần Edge
-Function `admin-create-user` (chưa triển khai).
+Tài khoản đầu tiên tạo bằng tay theo mục 8 trong `db/schema.sql`. Những tài khoản sau đáng ra
+dùng Edge Function `admin-create-user` — **đã viết nhưng chưa triển khai**, nên hiện phải làm
+bằng SQL.
+
+> **Cấp tài khoản mới gồm HAI nửa, làm thiếu một nửa là không đăng nhập được.**
+>
+> 1. Authentication → Users → tạo email + mật khẩu. Nhớ tick **Auto Confirm User**.
+> 2. Nối dòng `auth.users` đó vào hồ sơ trong `people` — tức điền `people.user_id`.
+>
+> Tạo xong nửa 1 mà quên nửa 2 là tình huống hay gặp nhất, vì Dashboard không hề nhắc.
+> Chạy [`db/patch-05-gan-ho-so-nhan-su.sql`](db/patch-05-gan-ho-so-nhan-su.sql): khối 1 chẩn
+> đoán, khối 2 nối hồ sơ có sẵn, khối 3 tạo hồ sơ mới, khối 4 xác nhận email hộ.
+>
+> **Nối, đừng tạo mới**, nếu trong `people` đã có dòng của người đó: hồ sơ cũ đang giữ mọi
+> việc đã gán cho họ. Tạo dòng thứ hai là bỏ lại toàn bộ số việc đó ở một hồ sơ không ai
+> đăng nhập vào được. Khối 1b của patch-05 in sẵn cột `so_viec_dang_gan` để thấy cái giá.
 
 Đăng nhập xong app còn chặn thêm hai trường hợp, vì cả hai đều dẫn tới một màn hình trống mà
 người dùng không hiểu vì sao:
