@@ -178,14 +178,22 @@ Tài khoản do **admin (trưởng phòng / trưởng khối) cấp** trong màn
 > đọc sạch danh sách **khối và phòng ban** (hai policy đó để `using (true)`), bơm rác vào
 > `auth.users`, và đốt hạn ngạch gửi mail xác nhận.
 >
-> **Phải làm hai việc, đừng chọn một:**
-> 1. Dashboard → Authentication → Sign In / Providers → Email → tắt **"Allow new users to sign up"**.
->    Đây là cách sửa chính, và chỉ làm được trên Dashboard.
-> 2. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết
->    `blocks_read`/`departments_read` về đúng phạm vi, để một tài khoản lỡ tạo rồi vẫn không đọc
->    nổi gì. Bản vá tự kiểm cả hai chiều: người lạ ra 0 dòng, người thật vẫn thấy phòng của mình.
+> **✅ ĐÃ XỬ LÝ (18/12/2026).** Đã tắt **"Allow new users to sign up"** trên Dashboard;
+> `test-rls.cmd` nay ra **21/21**, khối F chuyển sang PASS. Chỗ hở đã đóng: không ai tự tạo
+> được tài khoản nữa, nên `blocks_read`/`departments_read` để `using (true)` chỉ còn lộ tên
+> phòng ban cho **người đã có tài khoản** — tức là nhân sự thật, không phải vấn đề.
 >
-> Xong thì chạy `test-rls.cmd`, khối F phải chuyển sang PASS.
+> [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) vẫn nằm đó
+> nhưng **không còn gấp**: nay nó chỉ là lớp phòng xa, phòng trường hợp tự đăng ký bị bật lại
+> hoặc có tài khoản cũ còn sót. Áp lúc nào cũng được, không áp cũng không sao.
+> Kiểm xem đã áp chưa:
+>
+> ```sql
+> select tablename, policyname, qual from pg_policies
+>  where schemaname = 'public' and policyname in ('blocks_read', 'departments_read');
+> ```
+>
+> Còn thấy `true` là chưa áp. Áp rồi thì `departments_read` ra `in_my_scope(id)`.
 Phiên **không lưu qua lần tải lại**: F5 là phải đăng nhập lại (`persistSession: false` — cố ý không
 dùng `localStorage`, để không có mẩu đăng nhập nào nằm lại trên máy dùng chung).
 
@@ -377,10 +385,10 @@ Trạng thái GĐ 3:
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
 | Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 54/54 đạt |
-| Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ 20/21 — hỏng đúng 1: tự đăng ký đang mở |
-| Tắt tự đăng ký trên Dashboard | ❌ **CHƯA — việc cần làm ngay** |
-| Áp `db/patch-01-siet-doc-phong-khoi.sql` | ❌ chưa |
-| Kiểm đăng nhập + đọc/ghi thật bằng tay | ⏳ chưa |
+| Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
+| Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
+| Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
+| Đăng nhập thật + ghi thật về Postgres | ✅ đã chạy được |
 
 Việc kế tiếp, theo đúng thứ tự:
 
