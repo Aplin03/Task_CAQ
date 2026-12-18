@@ -18,7 +18,7 @@ hoặc gõ tay — mọi tài khoản demo đều dùng mật khẩu `111`. Xem 
 
 | Màn hình | Nội dung |
 |---|---|
-| Tổng quan | *chỉ theo dõi* — 4 thẻ số liệu + biểu đồ hoạt động + donut trạng thái + **bảng việc cần làm hôm nay** + việc sắp tới |
+| Tổng quan | *chỉ theo dõi* — 4 thẻ số liệu + biểu đồ hoạt động + donut trạng thái + **Công việc thực hiện** (có PIC) + hoạt động gần đây |
 | **Bảng việc** | **màn duy nhất được sửa thông tin việc** · lọc / sắp xếp / nhóm theo PIC, nội dung kế hoạch, trạng thái · xuất CSV (đang lọc / toàn bộ) |
 | Kanban | 5 cột việc + lọc theo PIC + **kéo thẻ đổi trạng thái** (chỉ trạng thái, có hộp xác nhận) |
 | Gantt | *chỉ theo dõi* — hạn gốc (baseline), mũi tên phụ thuộc, đường găng, đường "hôm nay" |
@@ -72,17 +72,23 @@ Mọi màn còn lại (Tổng quan · Kanban · Gantt · Ưu tiên · Kế hoạ
 
 **Trang "Chỉ số & Báo cáo" đã được gỡ bỏ theo yêu cầu.** Hàm `computeMetrics()` vẫn còn trong mã vì các màn hình khác cần nó (đường găng ở Gantt, tồn giờ khi nhóm theo PIC ở Bảng việc, tiến độ ở màn Kế hoạch). **Dải "Việc đang trên tay / giới hạn" ở đầu màn Kanban cũng đã gỡ** — giới hạn WIP giờ chỉ xuất hiện đúng lúc cần: dòng ⚠ trong hộp xác nhận khi kéo thẻ làm ai đó vượt limit, và thông báo nổi sau khi ghi. Không còn màn hình nào hiển thị 19 chỉ số này, cũng không còn ô "chọn kỳ" ở đầu trang vì không màn nào dùng tới.
 
-## "Việc cần làm hôm nay" trên Tổng quan
+## Trường "Phối hợp" trong biểu mẫu việc
 
-Bảng này thay cho dòng thời gian mục tiêu cũ trên Tổng quan. Mỗi dòng cho biết **tên việc · mã & nội dung kế hoạch · PIC · tiến độ % · hạn**.
+Ô **Phối hợp** (ngay dưới PIC) ghi **bộ phận hoặc người phối hợp**. Cố ý để **gõ tự do**, không phải danh sách chọn sẵn, vì bên phối hợp thường nằm ngoài phòng: phòng ban khác, nhà thầu, người ngoài công ty. Ví dụ: `P. Tài chính, P. Cung ứng` · `Đơn vị đo đạc Minh Phát (ngoài)` · `P. Nhân sự – anh Khoa`.
 
-Một việc vào bảng khi nó đang mở (chưa xong, chưa huỷ) và thoả một trong ba điều kiện:
+- Trong mã là `task.coord`; trong `db/schema.sql` là cột `tasks.coordinators text` — **cố ý không phải khoá ngoại**.
+- Xuất CSV có cột `phoi_hop`, đứng ngay sau `to`.
+- Vì gõ tự do nên **không lọc, không thống kê, không đếm** theo ô này được. Nếu sau này phòng cần báo cáo "việc nào phối hợp với P. Tài chính", phải đổi sang bảng quan hệ — lúc đó nói trước.
+- Quyền sửa: **trưởng phòng / trưởng khối**. Nhân viên không sửa được, vì đây là cam kết với bộ phận khác, cùng loại với PIC và hạn. Muốn cho nhân viên sửa thì thêm `'coord'` vào mảng `EMP_FIELDS` trong `index.html` — một dòng, không phải sửa chỗ nào khác.
+- Trường `support` (mảng người hỗ trợ) của bản trước đã bỏ: nó chưa bao giờ được điền và không có giao diện nào nhập.
 
-1. đã **quá hạn** (hạn < hôm nay) — vẫn phải làm hôm nay, hiện chữ đỏ "trễ N ngày";
-2. **đến hạn hôm nay** — hiện chữ cam "hôm nay";
-3. **đang trong khoảng thực hiện**: ngày bắt đầu ≤ hôm nay ≤ hạn — hiện "còn N ngày".
+## "Công việc thực hiện" trên Tổng quan
 
-Sắp theo hạn tăng dần nên việc trễ nhất nằm trên cùng. Thanh tiến độ đỏ khi quá hạn, xanh khi còn hạn. Chọn "Việc của tôi" để chỉ xem việc mình làm PIC.
+Panel này nằm cạnh "Hoạt động gần đây", chia đôi bề ngang màn hình. Mỗi dòng cho biết **hạn (ngày + thứ) · chấm màu trạng thái · tên việc + nội dung kế hoạch · avatar và tên PIC**.
+
+Lấy mọi việc **đang mở và có hạn**, sắp theo hạn tăng dần, hiện 8 dòng đầu; con số cạnh tiêu đề là tổng số việc thoả điều kiện. Chấm đỏ = đã quá hạn. Bấm một dòng mở ô chi tiết ở chế độ **chỉ xem** (vì đây không phải Bảng việc).
+
+> Bảng **"Việc cần làm hôm nay"** đã bỏ hẳn theo yêu cầu — nó trùng nội dung với panel này. Markup, CSS, hai hàm `todayTasks()` / `renderToday()` và listener của ô lọc đều đã gỡ khỏi mã.
 
 ## Kế hoạch
 
@@ -130,8 +136,8 @@ Phiên **không lưu qua lần tải lại**: F5 là phải đăng nhập lại 
 **Sáu ô nhân viên sửa được** trên việc mình là PIC:
 `trạng thái` · `tiến độ %` · `giờ thực tế` · `mô tả` · `lý do bị chặn` · `nguyên nhân trễ`.
 
-**Chín ô khoá với nhân viên:**
-`tên việc` · `PIC` · `ngày bắt đầu` · `hạn` · `ô ưu tiên` · `nội dung kế hoạch` · `loại việc` · `ước lượng giờ` · `phụ thuộc`.
+**Mười ô khoá với nhân viên:**
+`tên việc` · `PIC` · `phối hợp` · `ngày bắt đầu` · `hạn` · `ô ưu tiên` · `nội dung kế hoạch` · `loại việc` · `ước lượng giờ` · `phụ thuộc`.
 
 > ⚠️ **Ngoại lệ dễ hiểu nhầm — lúc TẠO MỚI:** nhân viên điền được đủ biểu mẫu (vì đây là việc họ tự khai),
 > nhưng ô **PIC bị khoá cứng vào chính họ**. Lưu xong, **mở lại lần sau chỉ còn sửa được 6 ô trên** —
@@ -210,7 +216,7 @@ File SQL để dán vào Supabase SQL Editor ở giai đoạn sau: bảng `block
 2. Bấm lần lượt 7 mục ở sidebar, rồi thử 2 tab trên đầu trang.
 3. Đang đứng ở **Kanban**, nhấn phím **N** → app tự nhảy sang Bảng việc rồi mới mở biểu mẫu tạo việc. Bỏ trống tên, bấm "Tạo việc" → phải hiện lỗi đỏ dưới ô.
 4. Điền tên + chọn PIC + hạn, bật công tắc **Tạo tiếp**, bấm `⌘↵` (hoặc Ctrl+Enter) → tạo xong mở ngay biểu mẫu trống kế tiếp.
-5. Ở **Tổng quan**: đổi "30 ngày gần nhất" → "12 tuần gần nhất" (biểu đồ vẽ lại) · bấm một dòng trong chú giải donut → nhảy sang Bảng việc đã lọc theo trạng thái đó · bấm một dòng trong "Việc cần làm hôm nay" → modal mở ở chế độ **chỉ xem**, không có nút Lưu.
+5. Ở **Tổng quan**: đổi "30 ngày gần nhất" → "12 tuần gần nhất" (biểu đồ vẽ lại) · bấm một dòng trong chú giải donut → nhảy sang Bảng việc đã lọc theo trạng thái đó · bấm một dòng trong "Công việc thực hiện" → modal mở ở chế độ **chỉ xem**, không có nút Lưu. Kiểm luôn: mỗi dòng phải có **tên PIC** bên phải, và panel này nằm **ngang hàng** với "Hoạt động gần đây".
 6. **Kanban**: chọn một người ở ô **lọc PIC** → bảng chỉ còn việc của người đó, nhãn bên cạnh đổi thành `n/tổng việc`, số đếm từng cột cập nhật theo, cột rỗng hiện "Trống". Chọn "— chưa gán —" → ra đúng việc chưa có PIC. Chọn lại "Tất cả PIC" để bỏ lọc.
 7. **Kanban**: kéo 1 thẻ sang cột khác → thẻ xác nhận bật lên, nêu "trạng thái cũ → mới". Bấm **Huỷ** → không đổi gì. Kéo lại, bấm **Chấp nhận** → trạng thái đổi, nhật ký ghi lại. Kéo một việc của Võ Minh Trí vào *Đang làm* → thẻ xác nhận hiện ⚠ "sẽ ôm 5/3 việc — vượt giới hạn WIP".
 8. **Kanban**: kéo một thẻ từ cột **Xong** ra cột khác → thẻ xác nhận phải hiện dòng ⚠ đỏ "tính vào tỷ lệ làm lại". Nhấn `Esc` để huỷ.
@@ -218,7 +224,7 @@ File SQL để dán vào Supabase SQL Editor ở giai đoạn sau: bảng `block
 10. **Ưu tiên**: thử kéo 1 thẻ sang ô Eisenhower khác → phải không kéo được.
 11. **Gantt**: đổi Phóng to ngày/tuần/tháng, kéo 1 thanh ngang → thanh đứng yên, ngày không đổi.
 12. **Kế hoạch**: màn mở ra là 5 nội dung gập sẵn, **không có biểu đồ nào**. Bấm một nội dung → xổ ra bảng việc con (tên việc · PIC · tiến độ % · hạn). Bấm một việc con → modal **chỉ xem**. Để nguyên nội dung đang mở rồi sang màn khác và quay lại → vẫn mở.
-13. **Bảng việc**: mở 1 việc → sửa tên, dời hạn, bấm Lưu → được. Mở lại việc đó → modal hiện chip "đã dời hạn 1 lần" và "lệch +N ngày".
+13. **Bảng việc**: mở 1 việc → sửa tên, dời hạn, bấm Lưu → được. Mở lại việc đó → modal hiện chip "đã dời hạn 1 lần" và "lệch +N ngày". Gõ bất kỳ chữ gì vào ô **Phối hợp** (kể cả tên ngoài công ty, có dấu phẩy) → lưu và mở lại vẫn còn nguyên.
 14. **Bảng việc**: bấm "⤓ CSV đang lọc" và "⤓ CSV toàn bộ" → mở bằng Excel, tiếng Việt không lỗi font.
 15. **Phân quyền — đăng xuất** (nút mũi tên ở đáy sidebar) rồi đăng nhập lại bằng `mai` / `111`:
     - sidebar **không còn** nút Cài đặt;

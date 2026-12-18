@@ -111,6 +111,9 @@ create table if not exists public.tasks (
   description       text,
   status            task_status not null default 'backlog',
   pic_id            uuid references public.people(id) on delete set null,   -- đúng MỘT đầu mối
+  coordinators      text,                             -- bộ phận / người phối hợp: CHỮ TỰ DO.
+                                                     -- Cố ý không phải khoá ngoại: hay là phòng ban
+                                                     -- khác, nhà thầu, người ngoài công ty.
   objective_id      uuid references public.objectives(id) on delete set null,
   work_type         work_type not null default 'routine',
   is_important      boolean not null default false,
@@ -262,7 +265,7 @@ begin
     return new;
   end if;
 
-  foreach col in array array['title','description','status','pic_id','objective_id','work_type',
+  foreach col in array array['title','description','status','pic_id','coordinators','objective_id','work_type',
                              'is_important','is_urgent','start_date','due_date','progress',
                              'estimate_hours','actual_hours','blocked_reason','delay_tag','deleted']
   loop
@@ -302,7 +305,7 @@ create trigger tasks_log_event
 --   Sáu ô nhân viên được sửa trên việc mình là PIC:
 --     status · progress · actual_hours · description · blocked_reason · delay_tag
 --   Khoá với nhân viên:
---     title · pic_id · start_date · due_date · is_important/is_urgent
+--     title · pic_id · coordinators · start_date · due_date · is_important/is_urgent
 --     · objective_id · work_type · estimate_hours · depends_on
 
 -- ---- blocks / departments: ai đăng nhập cũng đọc được, chỉ trưởng khối ghi ----
@@ -444,6 +447,7 @@ begin
   select string_agg(c, ', ') into locked from (
     select 'tên việc'      as c where new.title          is distinct from old.title
     union all select 'PIC'            where new.pic_id         is distinct from old.pic_id
+    union all select 'phối hợp'       where new.coordinators   is distinct from old.coordinators
     union all select 'ngày bắt đầu'   where new.start_date     is distinct from old.start_date
     union all select 'hạn'            where new.due_date       is distinct from old.due_date
     union all select 'ưu tiên'        where new.is_important   is distinct from old.is_important
