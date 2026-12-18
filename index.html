@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TaskBoard — Quản lý công việc phòng ban (DEMO)</title>
+<title>TaskBoard — Quản lý công việc phòng ban</title>
 <style>
 /* ======================================================================
    DESIGN TOKENS — light theme
@@ -601,16 +601,6 @@ table.tbl tr.dim td{opacity:.52}
   color:#92400E;font-size:11.5px;line-height:1.5}
 #login .err:not(:empty){padding:8px 11px;border-radius:9px;background:var(--rose-soft);
   color:var(--rose);font-size:12px;font-weight:600;line-height:1.45}
-#login .demo{border-top:1px solid var(--line);background:var(--card-2);padding:12px 20px 15px}
-#login .demo .t{font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:8px}
-#login .demo button{display:flex;width:100%;gap:9px;align-items:center;text-align:left;padding:7px 9px;
-  border-radius:9px;border:1px solid var(--line);background:var(--card);margin-bottom:6px}
-#login .demo button:hover{border-color:var(--brand);background:var(--brand-soft)}
-#login .demo button:last-child{margin-bottom:0}
-#login .demo button .av{flex:none}
-#login .demo button .tx{min-width:0}
-#login .demo button b{display:block;font-size:12.5px;font-weight:650}
-#login .demo button small{color:var(--muted);font-size:11px}
 
 /* ======================================================================
    TOAST + LOG
@@ -641,28 +631,25 @@ table.tbl tr.dim td{opacity:.52}
       <span class="logo">T</span>
       <span>
         <b id="loginTitle">TaskBoard</b>
-        <small>Phòng Kế hoạch – Kỹ thuật · Khối Nông nghiệp</small>
+        <small>Đăng nhập bằng email công ty</small>
       </span>
     </div>
     <div class="body">
       <div class="err" id="errLogin" role="alert" aria-live="polite"></div>
       <div>
-        <label for="luser">Tên đăng nhập</label>
-        <input type="text" id="luser" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="ví dụ: hung">
+        <label for="luser">Email công ty</label>
+        <input type="email" id="luser" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="ho.ten@cong-ty.vn">
       </div>
       <div>
         <label for="lpw">Mật khẩu</label>
-        <input type="password" id="lpw" autocomplete="current-password" placeholder="••••">
+        <input type="password" id="lpw" autocomplete="current-password" placeholder="••••••••">
       </div>
       <button class="btn" id="btnLogin">Đăng nhập</button>
     </div>
     <div class="warn">
-      <b>Bản demo:</b> mật khẩu nằm ngay trong file này, ai mở DevTools cũng đọc được — đây
-      không phải bảo mật thật. Phân quyền thật sẽ do Supabase Auth + RLS đảm nhiệm ở giai đoạn sau.
-    </div>
-    <div class="demo">
-      <div class="t">Tài khoản demo — bấm để điền nhanh (mật khẩu đều là 111)</div>
-      <div id="loginDemo"></div>
+      Mật khẩu do <b>Supabase Auth</b> giữ (đã băm) — trang này không so mật khẩu và không
+      giữ bản sao nào. Việc nào bạn thấy, cột nào bạn sửa được là do <b>RLS ở Postgres</b>
+      quyết định, không phải do JavaScript trong trang. Chưa có tài khoản thì nhờ trưởng phòng cấp.
     </div>
   </div>
 </div>
@@ -671,9 +658,9 @@ table.tbl tr.dim td{opacity:.52}
 <div id="shell" hidden>
   <!-- ================= SIDEBAR ================= -->
   <nav id="sidebar" aria-label="Điều hướng chính">
-    <button class="team" id="btnTeam" title="Đổi phòng ban (demo)">
+    <button class="team" id="btnTeam" title="Phòng ban lấy từ database">
       <span class="logo">T</span>
-      <span class="txt"><small>Phòng ban</small><b>Kế hoạch – Kỹ thuật</b></span>
+      <span class="txt"><small>Phòng ban</small><b></b></span>
       <svg class="sw" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l4-4 4 4M16 15l-4 4-4-4"/></svg>
     </button>
 
@@ -742,9 +729,9 @@ table.tbl tr.dim td{opacity:.52}
           <button data-tab="mine">Việc của tôi</button>
         </div>
         <span class="hsep"></span>
-        <button class="ctl" id="btnReset" title="Nạp lại bộ dữ liệu giả ban đầu">
+        <button class="ctl" id="btnReset" title="Đọc lại dữ liệu từ Postgres">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v6h-6"/></svg>
-          Dữ liệu demo</button>
+          Làm tươi</button>
         <span class="sp"></span>
         <span class="ctl" id="todayPill" style="cursor:default"></span>
         <button class="btn" id="btnNew">
@@ -931,7 +918,7 @@ table.tbl tr.dim td{opacity:.52}
         <span>Nhật ký thao tác</span>
         <span class="sp"></span>
         <span id="logLast" class="mono"></span>
-        <span id="statusPill" class="tag a">DEMO · dữ liệu giả, không lưu</span>
+        <span id="statusPill" class="tag">Dữ liệu thật · Supabase</span>
       </div>
       <div id="log" role="log" aria-live="polite"></div>
     </div>
@@ -948,7 +935,7 @@ table.tbl tr.dim td{opacity:.52}
       </span>
       <span class="txt">
         <h2 id="mHeadTitle">Tạo việc mới</h2>
-        <small id="mHeadSub">Phòng Kế hoạch – Kỹ thuật</small>
+        <small id="mHeadSub"></small>
       </span>
       <button class="iconbtn" data-close="1" aria-label="Đóng">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -994,9 +981,14 @@ table.tbl tr.dim td{opacity:.52}
 <script>
 'use strict';
 /* =========================================================================
-   TaskBoard — DEMO GĐ 0
-   1 file, vanilla JS, không thư viện ngoài. Dữ liệu giả nằm trong biến JS.
-   Mọi ngày tháng sinh ra tương đối so với HÔM NAY nên demo không bao giờ "hết hạn".
+   TaskBoard — GĐ 3: dữ liệu thật trên Supabase
+   1 file HTML, vanilla JS, không build. Thư viện ngoài duy nhất là supabase-js,
+   nạp động lúc khởi động. Mọi dữ liệu đến từ Postgres; trong file không còn một
+   dòng dữ liệu giả hay một mật khẩu nào.
+
+   Ranh giới cần nhớ khi sửa file này: JavaScript ở đây chỉ lo GIAO DIỆN. Ai thấy
+   gì, ai ghi được gì là do RLS ở Postgres (db/schema.sql). Thêm một lệnh kiểm
+   quyền vào đây không làm hệ thống an toàn hơn; bỏ một lệnh kiểm ở đó thì có.
    ========================================================================= */
 
 /* ---------- Thời gian (timezone VN +07:00, không dùng toISOString trần) ---------- */
@@ -1024,14 +1016,22 @@ const PERM = {
   truong_phong: { rank: 2, label: 'Trưởng phòng', hint: 'toàn quyền trong phòng' },
   truong_khoi:  { rank: 3, label: 'Trưởng khối',  hint: 'toàn quyền mọi phòng' }
 };
-const BLOCK = { k1: { name: 'Khối Nông nghiệp' } };
-const DEPT  = { d1: { name: 'Phòng Kế hoạch – Kỹ thuật', block: 'k1' } };
+/* Khối và phòng ban: ĐỂ TRỐNG, đổ từ bảng blocks/departments lúc đăng nhập.
+   Cố ý không có giá trị mặc định — một cái tên phòng cứng trong file sẽ hiện ra
+   trước khi dữ liệu thật về, và người xem không phân biệt được đâu là thật. */
+const BLOCK = {};
+const DEPT  = {};
 
-/* ⚠ MẬT KHẨU DEMO — KHÔNG PHẢI BẢO MẬT.
-   Chúng nằm ngay trong file này, ai mở DevTools cũng đọc được. Chỉ dùng để thử
-   luồng đăng nhập và thử từng vai trò. Khi nối Supabase (GĐ 3) thì xoá hằng số
-   này đi: mật khẩu do Supabase Auth giữ (đã băm), phân quyền do RLS ở Postgres. */
-const DEMO_PW = { hung: '111', mai: '111', bao: '111', ha: '111', tri: '111', lan: '111', tuan: '111', vy: '111', dang: '111' };
+/* ---------- Kết nối Supabase ---------------------------------------------
+   App chạy HOÀN TOÀN trên dữ liệu thật. Không còn dữ liệu giả, không còn mật
+   khẩu trong file. Không có config.js thì app không chạy — và nói rõ vì sao,
+   chứ không im lặng rơi về một bản demo trông y hệt bản thật.
+
+   Xem config.example.js. config.js nằm trong .gitignore: repo này công khai,
+   mà thứ duy nhất đứng giữa người cầm anon key và dữ liệu của phòng là RLS. */
+const CFG = (window.TASKBOARD_CONFIG && window.TASKBOARD_CONFIG.url && window.TASKBOARD_CONFIG.anonKey)
+          ? window.TASKBOARD_CONFIG : null;
+let sb = null;                 // client Supabase, tạo lúc khởi động
 
 const STATUS = {
   backlog:     { label: 'Chờ',          kb: 'Chờ' },
@@ -1050,7 +1050,9 @@ const OPEN_ST = ['backlog', 'todo', 'in_progress', 'review', 'blocked'];
 const WORK_TYPE = {
   chien_luoc: 'Chiến lược',
   van_hanh:   'Vận hành',
-  phat_sinh:  'Phát sinh'
+  phat_sinh:  'Phát sinh',
+  ho_tro:     'Hỗ trợ'            // enum work_type trong Postgres có 'support'; thêm vào đây để
+                                  // chế độ THẬT không phải nhét nó vào ô 'Vận hành'
 };
 const DELAY_TAGS = {
   cho_phe_duyet:      'Chờ phê duyệt',
@@ -1069,114 +1071,10 @@ const EIS = {
 };
 const eisOf = t => (t.imp ? (t.urg ? 'q1' : 'q2') : (t.urg ? 'q3' : 'q4'));
 
-/* ---------- Dữ liệu giả: nhân sự ---------- */
-/* role = CHỨC DANH (chữ tự do, chỉ để hiển thị).
-   perm = VAI TRÒ HỆ THỐNG, thứ quyết định quyền. Hai thứ khác nhau, đừng trộn.
-   dept/block: demo chỉ có 1 phòng (d1) thuộc 1 khối (k1), chừa sẵn cho nhiều phòng sau. */
-const SEED_PEOPLE = [
-  { id: 'p1', name: 'Nguyễn Văn Hùng',  role: 'Trưởng phòng',         team: 'Kế hoạch', wip: 4, cap: 20, perm: 'truong_phong', dept: 'd1', block: 'k1', username: 'hung',  active: true },
-  { id: 'p2', name: 'Trần Thị Mai',     role: 'Chuyên viên kế hoạch', team: 'Kế hoạch', wip: 3, cap: 32, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'mai',   active: true },
-  { id: 'p3', name: 'Lê Quốc Bảo',      role: 'Kỹ sư nông học',       team: 'Kỹ thuật', wip: 3, cap: 36, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'bao',   active: true },
-  { id: 'p4', name: 'Phạm Thu Hà',      role: 'Chuyên viên dữ liệu',  team: 'Kế hoạch', wip: 3, cap: 36, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'ha',    active: true },
-  { id: 'p5', name: 'Võ Minh Trí',      role: 'Kỹ sư BVTV',           team: 'Kỹ thuật', wip: 3, cap: 36, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'tri',   active: true },
-  { id: 'p6', name: 'Đặng Ngọc Lan',    role: 'Chuyên viên vật tư',   team: 'Vật tư',   wip: 3, cap: 34, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'lan',   active: true },
-  { id: 'p7', name: 'Hoàng Anh Tuấn',   role: 'Giám sát hiện trường', team: 'Kỹ thuật', wip: 2, cap: 30, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'tuan',  active: true },
-  { id: 'p8', name: 'Bùi Khánh Vy',     role: 'Thực tập sinh',        team: 'Kế hoạch', wip: 2, cap: 20, perm: 'nhan_vien',    dept: 'd1', block: 'k1', username: 'vy',    active: true },
-  { id: 'p9', name: 'Trương Hải Đăng',  role: 'Giám đốc khối',        team: 'Khối',     wip: 2, cap: 10, perm: 'truong_khoi',  dept: 'd1', block: 'k1', username: 'dang',  active: true }
-];
-
-/* ---------- Dữ liệu giả: nội dung kế hoạch ---------- */
-const SEED_OBJ = [
-  { id: 'o1', name: 'Hoàn tất kế hoạch canh tác 2027',        owner: 'p1', quarter: '2026', dept: 'd1' },
-  { id: 'o2', name: 'Số hoá nhật ký canh tác toàn nông trường', owner: 'p4', quarter: '2026', dept: 'd1' },
-  { id: 'o3', name: 'Giảm 10% chi phí vật tư trên mỗi ha',     owner: 'p6', quarter: '2026', dept: 'd1' },
-  { id: 'o4', name: 'Chuẩn hoá quy trình kiểm cây & báo cáo',  owner: 'p3', quarter: '2026', dept: 'd1' },
-  { id: 'o0', name: 'Vận hành thường kỳ',                      owner: 'p1', quarter: '2026', dept: 'd1' }
-];
-
-/* ---------- Dữ liệu giả: công việc ----------
-   t = title, pic, co = bộ phận/người phối hợp (chữ tự do), obj, type, imp/urg, st = status,
-   s/d/bd/sd/dn = start / due / baselineDue / startedDate / doneDate,
-   pr = progress %, es = estimate giờ, ac = actual giờ, dep = phụ thuộc,
-   dc = số lần dời hạn, ro = số lần làm lại, br = lý do chặn, bs = bị chặn từ, dt = nhãn nguyên nhân trễ
------------------------------------------------------------------------- */
-const SEED_TASKS = [
-/* o1 — Kế hoạch canh tác 2027 */
-{ id:'T-001', t:'Thu thập số liệu năng suất 2026 theo lô', pic:'p4', obj:'o1', type:'chien_luoc', imp:1, urg:0, st:'done',        s:D(-73), d:D(-58), bd:D(-58), sd:D(-72), dn:D(-59), pr:100, es:16, ac:14 },
-{ id:'T-002', t:'Dự báo sản lượng sầu riêng 2027',         pic:'p3', obj:'o1', type:'chien_luoc', imp:1, urg:0, st:'done',        s:D(-58), d:D(-42), bd:D(-48), sd:D(-58), dn:D(-43), pr:100, es:24, ac:30, dc:1, dt:'uoc_luong_sai' },
-{ id:'T-003', t:'Lập định mức vật tư 2027',                pic:'p6', co:'P. Tài chính, P. Cung ứng', obj:'o1', type:'chien_luoc', imp:1, urg:1, st:'in_progress', s:D(-37), d:D(3),  bd:D(-2),  sd:D(-35), pr:65, es:40, ac:28, dep:['T-001','T-002'], dc:1 },
-{ id:'T-004', t:'Lập ngân sách chi phí 2027',              pic:'p2', co:'P. Tài chính – anh Khoa', obj:'o1', type:'chien_luoc', imp:1, urg:1, st:'todo',        s:D(4),   d:D(24), bd:D(24), pr:0, es:32, dep:['T-003'] },
-{ id:'T-005', t:'Trình duyệt kế hoạch 2027 lên Ban Giám đốc', pic:'p1', co:'Ban Giám đốc Khối', obj:'o1', type:'chien_luoc', imp:1, urg:0, st:'backlog',  s:D(26),  d:D(34), bd:D(34), pr:0, es:8, dep:['T-004'] },
-{ id:'T-006', t:'Rà soát diện tích trồng dặm 2026',        pic:'p7', obj:'o1', type:'van_hanh',   imp:0, urg:1, st:'done',        s:D(-37), d:D(-32), bd:D(-32), sd:D(-37), dn:D(-33), pr:100, es:12, ac:12 },
-
-/* o2 — Số hoá nhật ký canh tác */
-{ id:'T-007', t:'Khảo sát nhu cầu người dùng tool nhật ký', pic:'p4', obj:'o2', type:'chien_luoc', imp:1, urg:0, st:'done',       s:D(-77), d:D(-68), bd:D(-68), sd:D(-77), dn:D(-69), pr:100, es:10, ac:9 },
-{ id:'T-008', t:'Chuẩn hoá danh mục hoạt động canh tác',   pic:'p3', obj:'o2', type:'chien_luoc', imp:1, urg:0, st:'done',        s:D(-66), d:D(-46), bd:D(-53), sd:D(-66), dn:D(-41), pr:100, es:20, ac:26, dc:1, dt:'thieu_thong_tin' },
-{ id:'T-009', t:'Tập huấn tool cho tổ Kỹ thuật',           pic:'p7', obj:'o2', type:'van_hanh',   imp:1, urg:1, st:'in_progress', s:D(-9),  d:D(2),  bd:D(2),  sd:D(-8),  pr:40, es:16, ac:7, dep:['T-008'] },
-{ id:'T-010', t:'Nhập liệu lịch sử 3 tháng gần nhất',      pic:'p8', obj:'o2', type:'van_hanh',   imp:0, urg:0, st:'in_progress', s:D(-27), d:D(14), bd:D(14), sd:D(-27), pr:55, es:48, ac:26 },
-{ id:'T-011', t:'Kiểm tra chất lượng dữ liệu đã nhập',     pic:'p4', obj:'o2', type:'van_hanh',   imp:1, urg:0, st:'backlog',     s:D(15),  d:D(29), bd:D(29), pr:0, es:12, dep:['T-010'] },
-{ id:'T-012', t:'Viết hướng dẫn sử dụng 1 trang',          pic:'p2', obj:'o2', type:'van_hanh',   imp:0, urg:0, st:'todo',        s:D(2),   d:D(9),  bd:D(9),  pr:0, es:6 },
-
-/* o3 — Giảm chi phí vật tư */
-{ id:'T-013', t:'Phân tích chi phí vật tư theo lô 2026',   pic:'p4', obj:'o3', type:'chien_luoc', imp:1, urg:0, st:'done',        s:D(-42), d:D(-27), bd:D(-27), sd:D(-42), dn:D(-29), pr:100, es:20, ac:18 },
-{ id:'T-014', t:'So sánh giá 5 nhà cung cấp phân bón',     pic:'p6', obj:'o3', type:'chien_luoc', imp:1, urg:1, st:'review',      s:D(-16), d:D(-2), bd:D(-7), sd:D(-15), pr:90, es:24, ac:25, dc:1, dt:'phu_thuoc_ben_ngoai' },
-{ id:'T-015', t:'Đàm phán hợp đồng phân bón Q1/2027',      pic:'p1', co:'P. Cung ứng, P. Pháp chế', obj:'o3', type:'chien_luoc', imp:1, urg:1, st:'todo',        s:D(3),   d:D(19), bd:D(19), pr:0, es:16, dep:['T-014'] },
-{ id:'T-016', t:'Thử nghiệm phân hữu cơ lô B3',           pic:'p5', obj:'o3', type:'chien_luoc', imp:1, urg:0, st:'in_progress', s:D(-63), d:D(73), bd:D(73), sd:D(-63), pr:35, es:60, ac:22 },
-{ id:'T-017', t:'Rà soát tồn kho vật tư cuối năm',        pic:'p6', obj:'o3', type:'van_hanh',   imp:1, urg:1, st:'in_progress', s:D(-7),  d:D(5),  bd:D(5),  sd:D(-6),  pr:50, es:18, ac:9 },
-
-/* o4 — Chuẩn hoá quy trình kiểm cây */
-{ id:'T-018', t:'Thiết kế biểu mẫu kiểm cây mới',         pic:'p3', obj:'o4', type:'chien_luoc', imp:1, urg:0, st:'done',        s:D(-60), d:D(-47), bd:D(-47), sd:D(-60), dn:D(-48), pr:100, es:14, ac:13 },
-{ id:'T-019', t:'Thử nghiệm biểu mẫu trên 3 lô',          pic:'p7', obj:'o4', type:'chien_luoc', imp:1, urg:0, st:'done',        s:D(-45), d:D(-22), bd:D(-27), sd:D(-45), dn:D(-23), pr:100, es:20, ac:24, dc:1, dt:'thieu_nguon_luc' },
-{ id:'T-020', t:'Ban hành quy trình kiểm cây',            pic:'p1', obj:'o4', type:'chien_luoc', imp:1, urg:0, st:'blocked',     s:D(-16), d:D(-2), bd:D(-2), sd:D(-16), pr:70, es:10, ac:7, br:'Chờ phòng Pháp chế duyệt mẫu biểu', bs:D(-12), dt:'cho_phe_duyet' },
-{ id:'T-021', t:'Đào tạo quy trình kiểm cây cho giám sát', pic:'p7', obj:'o4', type:'van_hanh',   imp:0, urg:0, st:'backlog',     s:D(26),  d:D(34), bd:D(34), pr:0, es:12, dep:['T-020'] },
-{ id:'T-022', t:'Cập nhật checklist nghiệm thu',          pic:'p2', obj:'o4', type:'van_hanh',   imp:0, urg:0, st:'todo',        s:D(12),  d:D(22), bd:D(22), pr:0, es:6, dep:['T-020'] },
-
-/* o0 — Vận hành & phát sinh */
-{ id:'T-023', t:'Báo cáo sản lượng tuần 50',              pic:'p4', obj:'o0', type:'van_hanh',   imp:0, urg:1, st:'done',        s:D(-3),  d:D(-2), bd:D(-2), sd:D(-3), dn:D(-2), pr:100, es:4, ac:4 },
-{ id:'T-024', t:'Báo cáo sản lượng tuần 51',              pic:'p4', obj:'o0', type:'van_hanh',   imp:0, urg:1, st:'todo',        s:D(4),   d:D(5),  bd:D(5),  pr:0, es:4 },
-{ id:'T-025', t:'Kiểm tra sâu bệnh định kỳ tháng 12',     pic:'p5', obj:'o0', type:'van_hanh',   imp:1, urg:1, st:'in_progress', s:D(-3),  d:D(1),  bd:D(1),  sd:D(-3), pr:60, es:12, ac:7 },
-{ id:'T-026', t:'Xử lý ổ dịch nấm lô A5',                pic:'p5', obj:'o0', type:'phat_sinh',  imp:1, urg:1, st:'in_progress', s:D(-2),  d:D(2),  bd:D(2),  sd:D(-2), pr:30, es:16, ac:5 },
-{ id:'T-027', t:'Sửa hệ thống tưới lô C2',               pic:'p7', obj:'o0', type:'phat_sinh',  imp:0, urg:1, st:'done',        s:D(-6),  d:D(-5), bd:D(-5), sd:D(-6), dn:D(-4), pr:100, es:8, ac:10, dt:'thieu_nguon_luc' },
-{ id:'T-028', t:'Trả lời công văn Sở NN về diện tích',    pic:'p1', obj:'o0', type:'phat_sinh',  imp:1, urg:1, st:'done',        s:D(-12), d:D(-9), bd:D(-9), sd:D(-12), dn:D(-9), pr:100, es:6, ac:7 },
-{ id:'T-029', t:'Cập nhật bản đồ số lô mới mở',          pic:'p4', obj:'o0', type:'van_hanh',   imp:0, urg:0, st:'in_progress', s:D(-46), d:D(-7), bd:D(-7), sd:D(-46), pr:80, es:24, ac:20 },
-{ id:'T-030', t:'Kiểm kê tài sản cuối năm',              pic:'p6', co:'P. Kế toán', obj:'o0', type:'van_hanh',   imp:1, urg:1, st:'todo',        s:D(1),   d:D(11), bd:D(11), pr:0, es:20 },
-{ id:'T-031', t:'Tổng hợp chấm công tháng 12',           pic:'p8', co:'P. Nhân sự', obj:'o0', type:'van_hanh',   imp:0, urg:1, st:'todo',        s:D(12),  d:D(17), bd:D(17), pr:0, es:8 },
-{ id:'T-032', t:'Dọn dẹp dữ liệu trùng trong tool',      pic:'p8', obj:'o0', type:'van_hanh',   imp:0, urg:0, st:'in_progress', s:D(-22), d:D(-12), bd:D(-12), sd:D(-22), pr:45, es:10, ac:8 },
-{ id:'T-033', t:'Rà soát hợp đồng nhân công thời vụ',    pic:'p2', co:'P. Nhân sự, P. Pháp chế', obj:'o0', type:'van_hanh',   imp:1, urg:0, st:'review',      s:D(-12), d:D(-1), bd:D(-1), sd:D(-11), pr:95, es:12, ac:11 },
-{ id:'T-034', t:'Họp giao ban tuần 51',                  pic:'p1', obj:'o0', type:'van_hanh',   imp:0, urg:1, st:'done',        s:D(-1),  d:D(-1), bd:D(-1), sd:D(-1), dn:D(-1), pr:100, es:2, ac:2 },
-{ id:'T-035', t:'Khắc phục sai số diện tích lô D1',      pic:'p3', co:'Đơn vị đo đạc Minh Phát (ngoài)', obj:'o0', type:'phat_sinh',  imp:1, urg:1, st:'blocked',     s:D(-8),  d:D(2),  bd:D(2),  sd:D(-7), pr:40, es:14, ac:6, br:'Chờ đơn vị đo đạc cấp lại bản vẽ', bs:D(-5), dt:'phu_thuoc_ben_ngoai' },
-{ id:'T-036', t:'Đề xuất mua máy bay phun thuốc',        pic:'p5', obj:null, type:'chien_luoc', imp:1, urg:0, st:'backlog',     s:null,   d:null,  bd:null,  pr:0, es:null },
-{ id:'T-037', t:'Rà soát lại báo cáo năng suất quý 3',   pic:null, obj:'o0', type:'van_hanh',   imp:0, urg:0, st:'todo',        s:D(5),   d:D(12), bd:D(12), pr:0, es:6, ro:1 },
-{ id:'T-038', t:'Làm lại báo cáo chi phí tháng 11',      pic:'p4', obj:'o0', type:'van_hanh',   imp:0, urg:1, st:'done',        s:D(-14), d:D(-7), bd:D(-12), sd:D(-14), dn:D(-6), pr:100, es:8, ac:14, dc:1, ro:1, dt:'uoc_luong_sai' },
-{ id:'T-039', t:'Khảo sát giống mít mới',                pic:'p3', obj:'o4', type:'chien_luoc', imp:1, urg:0, st:'cancelled',   s:D(-5),  d:D(13), bd:D(13), pr:10, es:20 },
-{ id:'T-040', t:'Chuẩn bị tài liệu kiểm toán nội bộ',    pic:'p2', obj:'o0', type:'van_hanh',   imp:1, urg:1, st:'in_progress', s:D(-2),  d:D(7),  bd:D(7),  sd:D(-1), pr:20, es:16, ac:3 },
-{ id:'T-041', t:'Theo dõi thử nghiệm chế phẩm sinh học', pic:'p5', obj:'o3', type:'chien_luoc', imp:1, urg:0, st:'in_progress', s:D(-30), d:D(20), bd:D(20), sd:D(-30), pr:50, es:30, ac:15 }
-];
-
 /* ---------- State ---------- */
 let people = [], objectives = [], tasks = [];
 let view = 'dash', period = 'q';
 let sortKey = 'd', sortDir = 1;
-
-function loadSeed() {
-  people = SEED_PEOPLE.map(p => ({ ...p }));
-  objectives = SEED_OBJ.map(o => ({ ...o }));
-  tasks = SEED_TASKS.map((t, i) => ({
-    schema_version: 1, deleted: false,
-    id: t.id, code: t.id, title: t.t,
-    pic: t.pic ?? null, coord: t.co ?? '',
-    obj: t.obj ?? null, type: t.type,
-    imp: !!t.imp, urg: !!t.urg,
-    status: t.st,
-    start: t.s ?? null, due: t.d ?? null, baseDue: t.bd ?? null,
-    started: t.sd ?? null, done: t.dn ?? null,
-    progress: t.pr ?? 0, est: t.es ?? null, act: t.ac ?? null,
-    dep: t.dep ?? [],
-    blockedReason: t.br ?? null, blockedSince: t.bs ?? null,
-    delayTag: t.dt ?? null, reopen: t.ro ?? 0, dueChanges: t.dc ?? 0,
-    createdAt: t.s ?? D(-80), order: i
-  }));
-}
 
 /* ---------- Tiện ích ---------- */
 const $  = s => document.querySelector(s);
@@ -1186,6 +1084,7 @@ const byId = (arr, id) => arr.find(x => x.id === id) || null;
 const personOf = id => byId(people, id);
 const objOf = id => byId(objectives, id);
 const taskOf = id => byId(tasks, id);
+const taskOfCode = code => tasks.find(t => t.code === code) || null;   // depends_on + nhật ký dùng MÃ việc
 const initials = name => { if (!name) return '?'; const w = name.trim().split(/\s+/); return (w.length === 1 ? w[0].slice(0, 2) : w[w.length - 2][0] + w[w.length - 1][0]).toUpperCase(); };
 const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
 const r1 = n => Math.round(n * 10) / 10;
@@ -1248,6 +1147,9 @@ function toast(msg, kind) {
   setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, 2600);
 }
 window.addEventListener('error', e => log('Lỗi JS: ' + e.message, 'err'));
+/* Mọi hàm ghi đều là async. Nếu một promise nào vỡ mà không ai bắt, phải thấy nó
+   trong nhật ký chứ không để im lặng — im lặng là kiểu hỏng khó tìm nhất. */
+window.addEventListener('unhandledrejection', e => log('Promise vỡ không ai bắt: ' + errText(e.reason), 'err'));
 
 /* =========================================================================
    BỘ CHỈ SỐ — toàn bộ công thức nằm ở đây, không rải rác trong phần vẽ
@@ -1420,7 +1322,9 @@ function legend(items) {
    ĐƯỜNG GĂNG — longest path theo số ngày, có chống phụ thuộc vòng
    ========================================================================= */
 function criticalPath(list) {
-  const map = new Map(list.map(t => [t.id, t]));
+  /* Khoá đồ thị là MÃ VIỆC, không phải id: tasks.depends_on lưu mã việc (T-001),
+     còn id là uuid do database sinh. Hai thứ khác nhau — xem nợ kỹ thuật ở README. */
+  const map = new Map(list.map(t => [t.code, t]));
   const durOf = t => (t.start && t.due) ? Math.max(1, diffD(t.start, t.due) + 1) : 1;
   const memo = new Map(), visiting = new Set();
   let cyc = false;
@@ -1444,7 +1348,7 @@ function criticalPath(list) {
   let top = { len: 0, path: [] };
   list.forEach(t => {
     if (!(t.dep || []).some(d => map.has(d))) return;   // bỏ nút không có việc đứng trước
-    const r = best(t.id);
+    const r = best(t.code);
     if (r.len > top.len) top = r;
   });
   if (cyc) log('Phát hiện phụ thuộc vòng — đã bỏ qua nhánh gây vòng khi tính đường găng.', 'warn');
@@ -1486,7 +1390,7 @@ function whoHtml(id) {
   if (!p) return `<span class="who none">${avHtml(null)}Chưa gán</span>`;
   return `<span class="who" title="${esc(p.role)} · Tổ ${esc(p.team)}">${avHtml(p.id)}${esc(p.name)}</span>`;
 }
-const TYPE_TAG = { chien_luoc: 'v', van_hanh: '', phat_sinh: 'a' };
+const TYPE_TAG = { chien_luoc: 'v', van_hanh: '', phat_sinh: 'a', ho_tro: '' };
 const typeTag = t => `<span class="tag ${TYPE_TAG[t.type]}">${esc(WORK_TYPE[t.type])}</span>`;
 const stBadge = t => `<span class="bdg st-${t.status}">${esc(STATUS[t.status].label)}</span>`;
 const eisBadge = t => { const q = eisOf(t); return `<span class="bdg ${q}" title="${esc(EIS[q].note)}">${q.toUpperCase()}</span>`; };
@@ -1515,16 +1419,6 @@ function progHtml(t) {
    NHẬT KÝ HOẠT ĐỘNG — seed + ghi nhận thao tác trong phiên
    ========================================================================= */
 let activity = [];
-function seedActivity() {
-  const mins = m => new Date(Date.now() - m * 60000);
-  activity = [
-    { who: 'p3', verb: 'báo bị chặn', what: 'T-035', extra: 'chờ đơn vị đo đạc', at: mins(7) },
-    { who: 'p6', verb: 'chuyển sang Chờ duyệt', what: 'T-014', at: mins(34) },
-    { who: 'p4', verb: 'hoàn thành', what: 'T-023', at: mins(95) },
-    { who: 'p1', verb: 'dời hạn', what: 'T-003', extra: '+5 ngày', at: mins(160) },
-    { who: 'p8', verb: 'cập nhật tiến độ', what: 'T-010', extra: '55%', at: mins(240) }
-  ];
-}
 function pushActivity(who, verb, taskId, extra) {
   activity.unshift({ who, verb, what: taskId, extra, at: new Date() });
   if (activity.length > 40) activity.pop();
@@ -1540,7 +1434,7 @@ function renderActivity() {
   const el = $('#activity');
   if (!activity.length) { el.innerHTML = '<div class="empty" style="margin:12px">Chưa có hoạt động nào.</div>'; return; }
   el.innerHTML = activity.slice(0, 6).map(a => {
-    const p = personOf(a.who), t = taskOf(a.what);
+    const p = personOf(a.who), t = taskOfCode(a.what);
     return `<div class="act">${avHtml(a.who)}
       <span class="c"><b>${esc(p ? p.name.split(' ').slice(-2).join(' ') : '—')}</b> ${esc(a.verb)}
         <em>${esc(t ? t.title : a.what)}</em>${a.extra ? ` · ${esc(a.extra)}` : ''}
@@ -1900,7 +1794,11 @@ function acceptCfm() {
   closeCfm();
   if (fn) fn();
 }
-function moveStatus(id, to, force) {
+/* Khi saveModal() tự gọi moveStatus(), nó bật cờ này để moveStatus đừng gửi DB
+   riêng một lần nữa — cả biểu mẫu chỉ đi một chuyến lên database. */
+let syncHold = false;
+
+async function moveStatus(id, to, force) {
   const t = taskOf(id);
   if (!t || t.status === to) return;
   /* force chỉ dùng khi lệnh đến từ saveModal — nơi đã kiểm quyền rồi. */
@@ -1908,6 +1806,7 @@ function moveStatus(id, to, force) {
     if (!editView() && view !== 'kanban') { toast('Đổi trạng thái ở tab Bảng việc hoặc kéo thẻ trên Kanban.', 'warn'); return; }
     if (!canMoveStatus(t)) { toast(whyNoEdit(t), 'err'); return; }
   }
+  const before = taskToRow(t);              // chụp trước khi sửa, để biết đúng cột nào đã đổi
   const from = t.status;
   t.status = to;
   if (to === 'in_progress' && !t.started) t.started = TODAY;
@@ -1920,8 +1819,16 @@ function moveStatus(id, to, force) {
     const n = liveTasks().filter(x => x.pic === t.pic && isWip(x)).length;
     if (p && n > p.wip) toast(`⚠ ${p.name} đang ôm ${n}/${p.wip} việc — vượt giới hạn WIP.`, 'warn');
   }
-  pushActivity(ME, 'chuyển sang ' + STATUS[to].label, t.id);
   log(`${t.code}: ${STATUS[from].label} → ${STATUS[to].label}`, 'ok');
+
+  if (syncHold) return;                     // saveModal sẽ gửi một lần cho cả biểu mẫu
+  try {
+    await syncTask(t, false, diffRow(before, taskToRow(t)));
+  } catch (err) {
+    await writeFailed(`Đổi trạng thái ${t.code}`, err);
+    return;
+  }
+  pushActivity(ME, 'chuyển sang ' + STATUS[to].label, t.code);
   renderAll();
 }
 
@@ -1972,7 +1879,7 @@ function renderGantt() {
   /* mũi tên phụ thuộc */
   let arrows = '';
   if (showDep) {
-    const idx = new Map(list.map((t, i) => [t.id, i]));
+    const idx = new Map(list.map((t, i) => [t.code, i]));   // depends_on lưu mã việc
     list.forEach((t, i) => (t.dep || []).forEach(dp => {
       if (!idx.has(dp)) return;
       const j = idx.get(dp), from = list[j];
@@ -1985,7 +1892,7 @@ function renderGantt() {
 
   const left = list.map(t => `<div class="gcell-l grow" style="height:${RH}px" data-open="${t.id}" role="button" tabindex="0" title="${esc(t.title)}">
       ${avHtml(t.pic)}
-      <span style="overflow:hidden;text-overflow:ellipsis">${crit.has(t.id) ? '<b style="color:#E11D48" title="Nằm trên đường găng">◆</b> ' : ''}${esc(t.title)}</span>
+      <span style="overflow:hidden;text-overflow:ellipsis">${crit.has(t.code) ? '<b style="color:#E11D48" title="Nằm trên đường găng">◆</b> ' : ''}${esc(t.title)}</span>
     </div>`).join('');
 
   const bars = list.map((t, i) => {
@@ -1995,7 +1902,7 @@ function renderGantt() {
     const moved = t.baseDue && t.due !== t.baseDue;
     return `<div style="position:relative;height:${RH}px;border-bottom:1px solid #EDEFF3">
       ${showBase && t.baseDue ? `<div class="gbase" style="left:${r1(bx)}px;width:${r1(bw)}px" title="Hạn gốc: ${viDate(t.baseDue)}"></div>` : ''}
-      <div class="gbar s-${t.status}${crit.has(t.id) ? ' crit' : ''}" data-open="${t.id}"
+      <div class="gbar s-${t.status}${crit.has(t.code) ? ' crit' : ''}" data-open="${t.id}"
            style="left:${r1(x)}px;width:${r1(w)}px;cursor:pointer"
            title="${esc(t.title)}&#10;${viDate(t.start)} → ${viDate(t.due)}${moved ? ' (hạn gốc ' + viDate(t.baseDue) + ')' : ''}&#10;${STATUS[t.status].label} · ${t.progress || 0}%">
         <div class="fill" style="width:${100 - (t.progress || 0)}%;margin-left:${t.progress || 0}%"></div>
@@ -2095,14 +2002,16 @@ function renderObj(M) {
    ========================================================================= */
 let mId = null, mMore = false, mDetail = false, mRo = false;
 
+/* id TẠM cho bản nháp đang mở trong biểu mẫu. id thật là uuid do Postgres sinh
+   lúc insert; bản nháp chỉ cần một khoá không đụng ai để tìm lại trong mảng. */
 function newId() {
   const d = new Date();
-  return `T-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}_${String(Math.floor(Math.random() * 900) + 100)}`;
+  return `nhap-${d.getTime()}-${String(Math.floor(Math.random() * 900) + 100)}`;
 }
 function blankTask() {
   return {
     schema_version: 1, deleted: false, _new: true,
-    id: newId(), code: newId(), title: '', desc: '',
+    id: newId(), code: nextTaskCode(), title: '', desc: '',
     pic: ME, coord: '', obj: null, type: 'van_hanh',
     imp: true, urg: false, status: 'todo',
     start: TODAY, due: addD(TODAY, 7), baseDue: null,
@@ -2122,8 +2031,8 @@ const optList = (arr, cur, fmt, none) =>
    Hai lớp chồng nhau:
      1. theo MÀN HÌNH: chỉ Bảng việc mới sửa nội dung; Kanban chỉ kéo trạng thái.
      2. theo VAI TRÒ:  nhân viên / trưởng phòng / trưởng khối (xem PERM).
-   Đây là chặn ở giao diện cho bản demo. Phân quyền THẬT sẽ là RLS ở Postgres —
-   xem db/schema.sql. Không bao giờ tin mỗi JS.
+   Đây CHỈ là chặn ở giao diện, để khỏi mời người ta bấm một nút chắc chắn hỏng.
+   Hàng rào thật là RLS ở Postgres — xem db/schema.sql. Không bao giờ tin mỗi JS.
    ========================================================================= */
 /** Các ô nhân viên được sửa trên việc mình là PIC. Mọi ô khác bị khoá.
  *  Đúng 6 ô này là con số đã chốt với phòng — đừng thêm bớt mà không hỏi lại.
@@ -2146,8 +2055,8 @@ const canSeeTask     = t => inMyScope(t);
 /** Danh sách việc mà người đang đăng nhập được thấy: soft delete + phạm vi phòng
  *  gộp làm một. Mọi màn hình đọc việc đều đi qua đây, nên không màn nào lọt. */
 const liveTasks      = () => tasks.filter(t => !t.deleted && canSeeTask(t));
-/** Nhân sự và nội dung kế hoạch cũng theo phạm vi ấy — demo chỉ có 1 phòng nên
- *  hai hàm này hiện trả về trọn danh sách; chúng là chỗ cắm sẵn cho phòng thứ hai. */
+/** Nhân sự và nội dung kế hoạch cũng theo phạm vi ấy: trưởng khối thấy mọi phòng,
+ *  còn lại chỉ thấy phòng mình. RLS ở Postgres cũng lọc y hệt — đây chỉ là lớp hiển thị. */
 const inScopeDept    = d => !session || myPerm() === 'truong_khoi' || d === session.dept;
 const myPeople       = () => people.filter(p => inScopeDept(p.dept));
 const myObjectives   = () => objectives.filter(o => inScopeDept(o.dept));
@@ -2189,7 +2098,7 @@ function openModal(id, ro) {
 
   $('#mHeadTitle').textContent = isNew ? 'Tạo việc mới' : t.title || 'Chi tiết việc';
   $('#mHeadSub').innerHTML = isNew
-    ? 'Phòng Kế hoạch – Kỹ thuật · việc mới'
+    ? esc((DEPT[session.dept] ? DEPT[session.dept].name : session.dept) + ' · việc mới')
     : `${esc(t.code)} · ${esc(objOf(t.obj) ? objOf(t.obj).name : 'chưa gắn kế hoạch')}`;
   $('#mSave').textContent = isNew ? 'Tạo việc' : 'Lưu thay đổi';
   $('#mMoreWrap').style.display = isNew && !mRo ? '' : 'none';
@@ -2324,7 +2233,7 @@ function closeModal(cancel) {
   renderAll();
 }
 
-function saveModal() {
+async function saveModal() {
   if (mRo) return;                      // chế độ chỉ xem thì không ghi gì
   const t = taskOf(mId);
   if (!t) return;
@@ -2362,9 +2271,9 @@ function saveModal() {
     const ar = $('#mAct').value.trim(); act = ar === '' ? null : Number(ar);
     dep = $('#mDep').value.split(',').map(s => s.trim()).filter(Boolean);
     if (chk('dep')) {
-      const unknown = dep.filter(d => !taskOf(d));
+      const unknown = dep.filter(d => !taskOfCode(d));
       if (unknown.length) { $('#errDep').textContent = 'Không có mã việc: ' + unknown.join(', '); bad = true; }
-      if (dep.includes(t.id)) { $('#errDep').textContent = 'Một việc không thể phụ thuộc vào chính nó.'; bad = true; }
+      if (dep.includes(t.code)) { $('#errDep').textContent = 'Một việc không thể phụ thuộc vào chính nó.'; bad = true; }
     }
     block = $('#mBlock').value.trim() || null;
     delay = $('#mDelay').value || null;
@@ -2372,6 +2281,7 @@ function saveModal() {
   if (bad) { toast('Chưa lưu được — xem các dòng báo đỏ trong biểu mẫu.', 'err'); return; }
 
   const wasNew = !!t._new, oldDue = t.due, oldSt = t.status;
+  const before = taskToRow(t);           // chụp TRƯỚC mọi phép gán dưới đây
   const q = ($('#mEis .on') || {}).dataset ? $('#mEis .on').dataset.q : eisOf(t);
   const qOld = eisOf(t);
   t.title = put('title', title, t.title);
@@ -2393,18 +2303,36 @@ function saveModal() {
   const stPicked = ($('#mStatus .on') || {}).dataset ? $('#mStatus .on').dataset.st : t.status;
   const newSt = put('status', stPicked, oldSt);
 
-  if (wasNew) { t.baseDue = t.due; delete t._new; }        // hạn gốc ghi 1 lần, không sửa về sau
+  /* Hạn gốc và số lần dời hạn do TRIGGER trong Postgres làm chủ, không phải chỗ
+     này — xem tasks_apply_rules() ở db/schema.sql. Ở đây chỉ báo cho người dùng
+     biết họ vừa dời hạn; con số thật lấy từ dòng DB trả về. */
+  if (wasNew) delete t._new;
   else if (oldDue !== t.due && t.baseDue) {
-    t.dueChanges = (t.dueChanges || 0) + 1;
-    pushActivity(ME, 'dời hạn', t.id, `${diffD(oldDue, t.due) > 0 ? '+' : ''}${diffD(oldDue, t.due)} ngày`);
+    pushActivity(ME, 'dời hạn', t.code, `${diffD(oldDue, t.due) > 0 ? '+' : ''}${diffD(oldDue, t.due)} ngày`);
   }
 
-  if (newSt !== oldSt) { t.status = oldSt; moveStatus(t.id, newSt, true); }
-  else t.status = newSt;
+  syncHold = true;
+  try {
+    if (newSt !== oldSt) { t.status = oldSt; await moveStatus(t.id, newSt, true); }
+    else t.status = newSt;
+  } finally { syncHold = false; }
   if (t.status === 'blocked' && !t.blockedSince) t.blockedSince = TODAY;
 
-  pushActivity(ME, wasNew ? 'tạo việc' : 'cập nhật', t.id);
-  toast(wasNew ? `Đã tạo ${t.code} — hạn gốc khoá ở ${viDate(t.baseDue)}.` : `Đã lưu "${t.title}".`, 'ok');
+  const sv = $('#mSave'), svLbl = sv.textContent;
+  sv.disabled = true; sv.textContent = 'Đang lưu…';
+  let saved;
+  try {
+    saved = await syncTask(t, wasNew, wasNew ? undefined : diffRow(before, taskToRow(t)));
+  } catch (err) {
+    /* Việc mới mà ghi hỏng thì bản nháp trong bộ nhớ phải biến mất, không được
+       để lại một dòng "đã tạo" mà database không có. writeFailed() đọc lại tất. */
+    $('#modal').classList.remove('on'); mId = null;
+    await writeFailed(wasNew ? 'Tạo việc mới' : `Lưu "${t.title}"`, err);
+    return;
+  } finally { sv.disabled = false; sv.textContent = svLbl; }
+
+  pushActivity(ME, wasNew ? 'tạo việc' : 'cập nhật', saved.code);
+  toast(wasNew ? `Đã tạo ${saved.code} — hạn gốc khoá ở ${viDate(saved.baseDue)}.` : `Đã lưu "${saved.title}".`, 'ok');
 
   if (wasNew && mMore) { mId = null; renderAll(); openModal(null); return; }
   $('#modal').classList.remove('on'); mId = null;
@@ -2516,7 +2444,7 @@ function renderSettings() {
     chips('Nhãn nguyên nhân trễ', Object.values(DELAY_TAGS));
 }
 
-function addPerson() {
+async function addPerson() {
   if (!canSettings()) { toast("Chỉ trưởng phòng hoặc trưởng khối mới sửa được dữ liệu nền.", "err"); return; }
   const name = $('#npName').value.trim(), role = $('#npRole').value.trim(), team = $('#npTeam').value.trim();
   const wip = parseInt($('#npWip').value, 10), cap = parseInt($('#npCap').value, 10);
@@ -2532,20 +2460,30 @@ function addPerson() {
   /* Ô chọn đã lọc sẵn, nhưng vẫn kiểm lại ở đây — không tin giá trị đến từ DOM. */
   if (!PERM[perm]) { $('#errPerson').textContent = 'Vai trò không hợp lệ.'; return; }
   if (perm === 'truong_khoi' && myPerm() !== 'truong_khoi') { $('#errPerson').textContent = 'Chỉ trưởng khối mới cấp được vai trò trưởng khối.'; return; }
-  const id = 'p' + (Math.max(0, ...people.map(p => parseInt(String(p.id).slice(1), 10) || 0)) + 1);
-  people.push({
-    id, name, role: role || '—', team: team || '—', wip, cap,
-    perm, dept: session.dept, block: session.block,
-    username: user, active: true
-  });
-  DEMO_PW[user] = '111';                 // bản demo: mật khẩu khởi tạo cố định (xem cảnh báo ở DEMO_PW)
+
+  /* Thêm HỒ SƠ NHÂN SỰ, chưa phải tài khoản đăng nhập: user_id để null. Người
+     này gán việc được ngay, nhưng chưa đăng nhập được. Cấp tài khoản phải tạo
+     auth.users — việc đó cần service_role key, mà key đó tuyệt đối không được
+     có mặt trong trình duyệt; nó nằm ở Edge Function admin-create-user. */
+  const { data, error } = await sb.from('people').insert({
+    dept_id: session.dept, username: user, full_name: name,
+    job_title: role || '—', team: team || '—',
+    perm, wip_limit: wip, weekly_cap: cap, active: true
+  }).select(PERSON_COLS).single();
+  if (error) {
+    $('#errPerson').textContent = error.code === '23505'
+      ? 'Tên đăng nhập đã có người dùng (database từ chối).'
+      : 'Không thêm được: ' + error.message;
+    return;
+  }
+  people.push(mapPerson(data));
   ['#npName', '#npRole', '#npTeam', '#npUser'].forEach(s => $(s).value = '');
-  toast(`Đã thêm nhân sự: ${name} · tên đăng nhập "${user}", mật khẩu khởi tạo 111`, 'ok');
-  log(`Thêm nhân sự ${name} (${id}) · ${PERM[perm].label} · đăng nhập "${user}" · WIP ${wip} · ${cap}h/tuần`, 'ok');
+  toast(`Đã thêm ${name}. CHƯA có tài khoản đăng nhập — gán việc được, nhưng chưa vào được app.`, 'ok');
+  log(`Thêm nhân sự ${name} (${data.id}) · ${PERM[perm].label} · WIP ${wip} · ${cap}h/tuần · chưa cấp tài khoản`, 'ok');
   fillSelects(); renderAll();
 }
 
-function delPerson(id) {
+async function delPerson(id) {
   if (!canSettings()) { toast("Chỉ trưởng phòng hoặc trưởng khối mới sửa được dữ liệu nền.", "err"); return; }
   const p = personOf(id); if (!p) return;
   if (!inScopeDept(p.dept)) { toast('Tài khoản này thuộc phòng khác — chỉ trưởng khối mới sửa được.', 'err'); return; }
@@ -2556,27 +2494,41 @@ function delPerson(id) {
   }
   if (objectives.some(o => o.owner === id)) { toast(`Không xoá được ${p.name}: đang phụ trách một nội dung kế hoạch.`, 'err'); return; }
   if (id === ME) { toast('Không xoá được người đang đăng nhập.', 'err'); return; }
+
+  const { error } = await sb.from('people').delete().eq('id', id);
+  if (error) {
+    /* 23503 = khoá ngoại còn tham chiếu. Lược đồ để on delete restrict đúng như
+       README hứa, nên database vẫn chặn kể cả khi mấy lệnh kiểm ở trên sót. */
+    await writeFailed(error.code === '23503'
+      ? `Xoá ${p.name} bị database chặn vì còn dữ liệu tham chiếu`
+      : `Xoá nhân sự ${p.name}`, error);
+    return;
+  }
   people = people.filter(x => x.id !== id);
   toast(`Đã xoá nhân sự: ${p.name}`, 'ok');
   log(`Xoá nhân sự ${p.name} (${id})`, 'warn');
   fillSelects(); renderAll();
 }
 
-function addObj() {
+async function addObj() {
   if (!canSettings()) { toast("Chỉ trưởng phòng hoặc trưởng khối mới sửa được dữ liệu nền.", "err"); return; }
   const name = $('#noName').value.trim(), q = $('#noQ').value.trim(), owner = $('#noOwner').value || null;
   $('#errObj').textContent = '';
   if (!name) { $('#errObj').textContent = 'Bắt buộc nhập tên nội dung kế hoạch.'; return; }
   if (objectives.some(o => o.name.toLowerCase() === name.toLowerCase())) { $('#errObj').textContent = 'Đã có nội dung trùng tên.'; return; }
-  const id = 'o' + (Math.max(0, ...objectives.map(o => parseInt(String(o.id).slice(1), 10) || 0)) + 1);
-  objectives.push({ id, name, owner, quarter: q || String(new Date().getFullYear()), dept: session.dept });
+  const { data, error } = await sb.from('objectives').insert({
+    dept_id: session.dept, name, owner_id: owner,
+    fiscal_year: q || String(new Date().getFullYear())
+  }).select(OBJ_COLS).single();
+  if (error) { $('#errObj').textContent = 'Không thêm được: ' + error.message; return; }
+  objectives.push(mapObj(data));
   $('#noName').value = ''; $('#noQ').value = '';
   toast(`Đã thêm nội dung kế hoạch: ${name}`, 'ok');
-  log(`Thêm nội dung kế hoạch ${name} (${id})`, 'ok');
+  log(`Thêm nội dung kế hoạch ${name} (${data.id})`, 'ok');
   fillSelects(); renderAll();
 }
 
-function delObj(id) {
+async function delObj(id) {
   if (!canSettings()) { toast("Chỉ trưởng phòng hoặc trưởng khối mới sửa được dữ liệu nền.", "err"); return; }
   const o = objOf(id); if (!o) return;
   if (!inScopeDept(o.dept)) { toast('Nội dung này thuộc phòng khác — chỉ trưởng khối mới sửa được.', 'err'); return; }
@@ -2585,56 +2537,81 @@ function delObj(id) {
     toast(`Không xoá được "${o.name}": còn ${used.length} việc đang gắn.`, 'err');
     return;
   }
+  const { error } = await sb.from('objectives').delete().eq('id', id);
+  if (error) { await writeFailed(`Xoá nội dung kế hoạch "${o.name}"`, error); return; }
   objectives = objectives.filter(x => x.id !== id);
   toast(`Đã xoá nội dung kế hoạch: ${o.name}`, 'ok');
   log(`Xoá nội dung kế hoạch ${o.name} (${id})`, 'warn');
   fillSelects(); renderAll();
 }
 
+/** Tên ô trên màn hình ↔ tên cột trong Postgres. Giao diện dùng tên ngắn
+    (wip, cap, role…), database dùng tên đầy đủ. Một bảng ánh xạ, khỏi lẫn. */
+const PERSON_COL = { perm: 'perm', username: 'username', name: 'full_name', role: 'job_title', team: 'team', wip: 'wip_limit', cap: 'weekly_cap' };
+const OBJ_COL    = { name: 'name', quarter: 'fiscal_year', owner: 'owner_id' };
+
 /** sửa tại chỗ 1 ô của nhân sự / nội dung kế hoạch */
-function editMaster(el) {
+async function editMaster(el) {
   if (!canSettings()) { toast("Chỉ trưởng phòng hoặc trưởng khối mới sửa được dữ liệu nền.", "err"); return; }
   const trP = el.closest('[data-pid]'), trO = el.closest('[data-oid]');
+
   if (trP) {
     const p = personOf(trP.dataset.pid), f = el.dataset.pf; if (!p) return;
     if (!inScopeDept(p.dept)) { renderSettings(); toast('Tài khoản này thuộc phòng khác — chỉ trưởng khối mới sửa được.', 'err'); return; }
+    if (!PERSON_COL[f]) return;
+    let val;
     if (f === 'perm') {
       if (p.id === ME) { el.value = p.perm; toast('Không tự đổi vai trò của chính mình.', 'err'); return; }
       if (p.perm === 'truong_khoi' && myPerm() !== 'truong_khoi') { el.value = p.perm; toast('Chỉ trưởng khối mới đổi được vai trò của trưởng khối.', 'err'); return; }
       if (el.value === 'truong_khoi' && myPerm() !== 'truong_khoi') { el.value = p.perm; toast('Chỉ trưởng khối mới cấp được vai trò trưởng khối.', 'err'); return; }
       log(`Nhân sự ${p.name}: vai trò ${PERM[p.perm].label} → ${PERM[el.value].label}`, 'warn');
-      p.perm = el.value;
+      val = el.value;
     } else if (f === 'username') {
       const v = el.value.trim().toLowerCase();
       if (!v) { el.value = p.username; toast('Tên đăng nhập không được để trống.', 'err'); return; }
       if (!/^[a-z0-9_.]+$/.test(v)) { el.value = p.username; toast('Tên đăng nhập chỉ gồm chữ thường, số, dấu chấm và gạch dưới.', 'err'); return; }
       if (people.some(x => x.id !== p.id && x.username === v)) { el.value = p.username; toast('Tên đăng nhập đã có người dùng.', 'err'); return; }
-      DEMO_PW[v] = DEMO_PW[p.username] || '111';
-      delete DEMO_PW[p.username];
+      /* Đổi tên hiển thị ngắn, KHÔNG đổi thứ dùng để đăng nhập: đăng nhập bằng
+         email ở auth.users, màn hình này không chạm tới được. */
       log(`Nhân sự ${p.name}: tên đăng nhập "${p.username}" → "${v}"`);
-      p.username = v; el.value = v;
+      val = v; el.value = v;
     } else if (f === 'name' || f === 'role' || f === 'team') {
       const v = el.value.trim();
       if (!v) { el.value = p[f]; toast('Không được để trống.', 'err'); return; }
       log(`Nhân sự ${p.name}: ${f} "${p[f]}" → "${v}"`);
-      p[f] = v;
+      val = v;
     } else {
       const v = parseInt(el.value, 10);
       if (!(v >= 1)) { el.value = p[f]; toast('Giá trị phải lớn hơn 0.', 'err'); return; }
       log(`Nhân sự ${p.name}: ${f} ${p[f]} → ${v}`);
-      p[f] = v;
+      val = v;
     }
+    const { data, error } = await sb.from('people')
+      .update({ [PERSON_COL[f]]: val }).eq('id', p.id).select(PERSON_COLS).single();
+    if (error || !data) { await writeFailed(`Sửa ${f} của ${p.name}`, error || new Error('database không trả về dòng nào — nhiều khả năng RLS chặn.')); return; }
+    const i = people.findIndex(x => x.id === p.id);
+    if (i >= 0) people[i] = mapPerson(data);
+
   } else if (trO) {
     const o = objOf(trO.dataset.oid), f = el.dataset.of; if (!o) return;
     if (!inScopeDept(o.dept)) { renderSettings(); toast('Nội dung này thuộc phòng khác — chỉ trưởng khối mới sửa được.', 'err'); return; }
-    if (f === 'owner') { o.owner = el.value || null; }
+    if (!OBJ_COL[f]) return;
+    let val;
+    if (f === 'owner') { val = el.value || null; }
     else {
       const v = el.value.trim();
       if (!v) { el.value = o[f]; toast('Không được để trống.', 'err'); return; }
       log(`Nội dung kế hoạch ${o.name}: ${f} "${o[f]}" → "${v}"`);
-      o[f] = v;
+      val = v;
     }
+    const { data, error } = await sb.from('objectives')
+      .update({ [OBJ_COL[f]]: val }).eq('id', o.id).select(OBJ_COLS).single();
+    if (error || !data) { await writeFailed(`Sửa ${f} của "${o.name}"`, error || new Error('database không trả về dòng nào — nhiều khả năng RLS chặn.')); return; }
+    const i = objectives.findIndex(x => x.id === o.id);
+    if (i >= 0) objectives[i] = mapObj(data);
+
   } else return;
+
   fillSelects(); renderAll();
 }
 /* =========================================================================
@@ -2736,61 +2713,310 @@ function fillSelects() {
 
 /* =========================================================================
    ĐĂNG NHẬP / ĐĂNG XUẤT
-   Bản demo so mật khẩu ngay trong trình duyệt — xem cảnh báo ở DEMO_PW.
-   Bản thật: Supabase Auth giữ mật khẩu đã băm, RLS ở Postgres giữ phân quyền.
+   Supabase Auth giữ mật khẩu (đã băm), RLS ở Postgres giữ phân quyền.
+   Trình duyệt không so mật khẩu và không quyết định quyền của ai cả.
    ========================================================================= */
-const DEMO_ACCOUNTS = ['mai', 'hung', 'dang'];     // 1 tài khoản mỗi vai trò, để thử nhanh
-
-function renderLoginDemo() {
-  $('#loginDemo').innerHTML = DEMO_ACCOUNTS.map(u => {
-    const p = people.find(x => x.username === u);
-    if (!p) return '';
-    return `<button type="button" data-fill="${esc(p.username)}">
-      <span class="av lg" style="background:${avColor(p.id)}">${esc(initials(p.name))}</span>
-      <span class="tx"><b>${esc(p.name)}</b><small>${esc(p.username)} · ${esc(PERM[p.perm].label)} — ${esc(PERM[p.perm].hint)}</small></span>
-    </button>`;
-  }).join('');
-}
 
 function showLogin(msg) {
   $('#shell').hidden = true;
   $('#login').classList.add('on');
   $('#errLogin').textContent = msg || '';
   $('#luser').value = ''; $('#lpw').value = '';
-  renderLoginDemo();
   setTimeout(() => $('#luser').focus(), 10);
 }
 
-function doLogin() {
-  const u = $('#luser').value.trim().toLowerCase();
-  const pw = $('#lpw').value;
-  const fail = m => { $('#errLogin').textContent = m; $('#lpw').value = ''; $('#lpw').focus(); };
-  if (!u || !pw) { fail('Nhập đủ tên đăng nhập và mật khẩu.'); return; }
-  const p = people.find(x => x.username === u);
-  /* Cùng một câu cho "không có tài khoản" và "sai mật khẩu" — không để ai dò ra
-     tài khoản nào có thật. */
-  if (!p || DEMO_PW[u] !== pw) { fail('Tên đăng nhập hoặc mật khẩu không đúng.'); return; }
-  if (p.active === false) { fail('Tài khoản này đã bị khoá. Liên hệ trưởng phòng.'); return; }
-
+/* Đã biết chắc p là ai thì mở app. */
+function enterApp(p) {
   session = { personId: p.id, perm: p.perm, dept: p.dept, block: p.block, at: new Date() };
   ME = p.id;
   $('#errLogin').textContent = '';
   $('#luser').value = ''; $('#lpw').value = '';
   $('#login').classList.remove('on');
   $('#shell').hidden = false;
-  log(`Đăng nhập: ${p.name} · ${PERM[p.perm].label} · ${DEPT[p.dept] ? DEPT[p.dept].name : p.dept}`, 'ok');
+
+  /* Tên phòng/khối lấy từ database, không để chữ cứng trong HTML: phòng thứ hai
+     dùng app này sẽ nhìn thấy tên phòng của chính họ, không phải của phòng đầu. */
+  const dn = DEPT[p.dept] ? DEPT[p.dept].name : p.dept;
+  const bn = BLOCK[p.block] ? BLOCK[p.block].name : '';
+  $('#btnTeam .txt b').textContent = dn.replace(/^Phòng\s+/i, '');
+  $('#statusPill').textContent = dn + (bn ? ' · ' + bn : '');
+
+  log(`Đăng nhập: ${p.name} · ${PERM[p.perm].label} · ${dn}`, 'ok');
   fillSelects();
   setView('dash', 'dash');
 }
 
-function logout() {
+async function doLogin() {
+  const email = $('#luser').value.trim().toLowerCase();
+  const pw = $('#lpw').value;
+  const fail = m => { $('#errLogin').textContent = m; $('#lpw').value = ''; $('#lpw').focus(); };
+
+  if (!email || !pw) { fail('Nhập đủ email và mật khẩu.'); return; }
+  if (!sb) { fail('Chưa kết nối được Supabase — xem thông báo ở trên. Mở F12 → Console để biết chi tiết.'); return; }
+
+  const btn = $('#btnLogin'), was = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Đang đăng nhập…';
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
+    /* Supabase cố tình trả cùng một lỗi cho "không có tài khoản" và "sai mật
+       khẩu" — không để ai dò ra email nào có thật. Không dịch chi tiết hơn. */
+    if (error) { fail('Email hoặc mật khẩu không đúng.'); return; }
+
+    /* Đăng nhập được KHÔNG có nghĩa là có hồ sơ nhân sự. Một auth.users không
+       gắn dòng people nào thì my_person() là null, RLS không cho thấy gì cả —
+       phải nói rõ chứ đừng thả người ta vào một app trống trơn. */
+    const { data: row, error: e2 } = await sb.from('people')
+      .select('id, active').eq('user_id', data.user.id).maybeSingle();
+    if (e2)   { fail('Đăng nhập được nhưng không đọc nổi hồ sơ nhân sự: ' + e2.message); await sb.auth.signOut(); return; }
+    if (!row) { fail('Tài khoản này chưa được gắn hồ sơ nhân sự. Nhờ trưởng phòng tạo lại ở màn Cài đặt.'); await sb.auth.signOut(); return; }
+    if (row.active === false) { fail('Tài khoản này đã bị khoá. Liên hệ trưởng phòng.'); await sb.auth.signOut(); return; }
+
+    btn.textContent = 'Đang tải dữ liệu…';
+    await loadFromDb();
+    const me = people.find(x => x.id === row.id);
+    if (!me) { fail('Lạ: đọc được hồ sơ nhưng không thấy trong danh sách nhân sự.'); await sb.auth.signOut(); return; }
+    enterApp(me);
+  } catch (err) {
+    fail('Lỗi kết nối: ' + errText(err));
+  } finally {
+    btn.disabled = false; btn.textContent = was;
+  }
+}
+
+async function logout() {
   closeCfm();
   if ($('#modal').classList.contains('on')) closeModal(true);
   const p = personOf(ME);
   if (p) log(`Đăng xuất: ${p.name}`, 'warn');
   session = null; ME = null;
+  people = []; objectives = []; tasks = []; activity = [];   // không để dữ liệu phòng nằm lại sau khi đăng xuất
   $('#log').classList.remove('on');
+  if (sb) { try { await sb.auth.signOut(); } catch (e) { log('Đăng xuất Supabase lỗi: ' + errText(e), 'err'); } }
   showLogin('Đã đăng xuất. Đăng nhập lại để tiếp tục.');
+}
+
+/* =========================================================================
+   POSTGRES — ĐỌC VÀ GHI
+   -------------------------------------------------------------------------
+   Không lọc theo phòng hay theo người ở đây: RLS mới là thứ quyết định ai thấy
+   gì và ai ghi được gì. Mọi kiểm tra quyền trong JavaScript chỉ để GIAO DIỆN
+   khỏi mời người ta bấm một nút chắc chắn hỏng — nó không phải hàng rào. Nếu
+   truy vấn trả về việc của phòng khác, hoặc nhân viên ghi được cột bị khoá, thì
+   đó là lỗ hổng RLS và phải sửa ở db/schema.sql, không phải sửa ở file này.
+
+   NGUYÊN TẮC GHI: gửi thay đổi lên trước, rồi lấy DÒNG DB TRẢ VỀ làm sự thật.
+   Trigger trong Postgres mới là nơi quyết định done_date, due_changes,
+   reopen_count, progress khi xong, và khoá baseline_due_date. Chép lại logic đó
+   bằng JavaScript là cách chắc chắn để hai bên lệch nhau. Xem syncTask().
+   ========================================================================= */
+
+const errText = e => (e && e.message) ? e.message : String(e);
+
+/* Enum trong Postgres đặt tên tiếng Anh, hằng số trong file này đặt tên tiếng
+   Việt. Dịch ở đây thay vì đổi một trong hai, vì đổi enum thì phải chạm dữ liệu
+   đã có, còn đổi khoá trong file này thì phải sửa khắp phần giao diện. */
+const WT_IN = { strategic: 'chien_luoc', routine: 'van_hanh', adhoc: 'phat_sinh', support: 'ho_tro' };
+const DELAY_IN = {
+  est_wrong: 'uoc_luong_sai', ext_dep: 'phu_thuoc_ben_ngoai', no_resource: 'thieu_nguon_luc',
+  no_input: 'thieu_thong_tin', wait_approval: 'cho_phe_duyet', scope_change: 'doi_uu_tien'
+};
+const flip = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
+const WT_OUT = flip(WT_IN), DELAY_OUT = flip(DELAY_IN);
+
+const COL_VI = {
+  status: 'trạng thái', progress: 'tiến độ', due_date: 'hạn', title: 'tên việc',
+  pic_id: 'đầu mối', actual_hours: 'giờ thực tế', estimate_hours: 'giờ ước lượng',
+  blocked_reason: 'lý do bị chặn', delay_tag: 'nguyên nhân trễ', description: 'mô tả',
+  done_date: 'ngày xong', started_date: 'ngày bắt đầu', deleted: 'xoá việc',
+  code: 'mã việc', baseline_due_date: 'hạn gốc', due_changes: 'số lần dời hạn',
+  reopen_count: 'số lần mở lại', objective_id: 'nội dung kế hoạch',
+  work_type: 'loại việc', is_important: 'quan trọng', is_urgent: 'khẩn'
+};
+
+/* Danh sách cột dùng cho MỌI truy vấn tasks — kể cả select sau khi ghi, để dòng
+   trả về luôn đủ trường cho mapTask(). Một chỗ khai báo, không lệch được. */
+const TASK_COLS = 'id, code, dept_id, title, description, status, pic_id, coordinators, objective_id, work_type, is_important, is_urgent, start_date, due_date, baseline_due_date, started_date, done_date, progress, estimate_hours, actual_hours, depends_on, due_changes, reopen_count, blocked_reason, blocked_since, delay_tag, deleted, created_at';
+const PERSON_COLS = 'id, user_id, dept_id, username, email, full_name, job_title, perm, team, wip_limit, weekly_cap, active';
+const OBJ_COLS = 'id, dept_id, name, fiscal_year, owner_id';
+
+const num = v => (v === null || v === undefined ? null : Number(v));
+
+/* --- DB → hình dạng trong app --- */
+function mapTask(t, order) {
+  return {
+    schema_version: 1, deleted: !!t.deleted,
+    id: t.id, code: t.code, dept: t.dept_id, title: t.title, desc: t.description || '',
+    pic: t.pic_id, coord: t.coordinators || '',
+    obj: t.objective_id, type: WT_IN[t.work_type] || 'van_hanh',
+    imp: !!t.is_important, urg: !!t.is_urgent,
+    status: t.status,
+    start: t.start_date, due: t.due_date, baseDue: t.baseline_due_date,
+    started: t.started_date, done: t.done_date,
+    progress: t.progress ?? 0, est: num(t.estimate_hours), act: num(t.actual_hours),
+    dep: t.depends_on || [],
+    blockedReason: t.blocked_reason, blockedSince: t.blocked_since,
+    delayTag: t.delay_tag ? (DELAY_IN[t.delay_tag] || null) : null,
+    reopen: t.reopen_count ?? 0, dueChanges: t.due_changes ?? 0,
+    createdAt: (t.created_at || '').slice(0, 10) || null,
+    order: order === undefined ? 0 : order
+  };
+}
+const mapPerson = p => ({
+  id: p.id, name: p.full_name, role: p.job_title, team: p.team,
+  wip: p.wip_limit, cap: p.weekly_cap, perm: p.perm,
+  dept: p.dept_id, block: (DEPT[p.dept_id] || {}).block || null,
+  username: p.username, email: p.email, userId: p.user_id, active: p.active
+});
+const mapObj = o => ({ id: o.id, name: o.name, owner: o.owner_id, quarter: o.fiscal_year, dept: o.dept_id });
+
+/* --- app → cột DB. Cố ý KHÔNG gửi mấy cột do trigger làm chủ
+   (done_date, due_changes, reopen_count, baseline_due_date sau lần đầu):
+   gửi lên cũng bị trigger ghi đè, mà nhân viên gửi còn bị guard chặn thẳng. --- */
+const taskToRow = t => ({
+  title: t.title,
+  description: t.desc || null,
+  status: t.status,
+  pic_id: t.pic || null,
+  coordinators: t.coord || null,
+  objective_id: t.obj || null,
+  work_type: WT_OUT[t.type] || 'routine',
+  is_important: !!t.imp,
+  is_urgent: !!t.urg,
+  start_date: t.start || null,
+  due_date: t.due || null,
+  progress: t.progress ?? 0,
+  estimate_hours: t.est,
+  actual_hours: t.act,
+  depends_on: t.dep || [],
+  blocked_reason: t.blockedReason || null,
+  blocked_since: t.blockedSince || null,
+  delay_tag: t.delayTag ? (DELAY_OUT[t.delayTag] || null) : null
+});
+
+async function loadFromDb() {
+  const q = async (table, cols, order) => {
+    let sel = sb.from(table).select(cols);
+    if (order) sel = sel.order(order);
+    const { data, error } = await sel;
+    if (error) throw new Error(`đọc bảng "${table}" thất bại — ${error.message}`);
+    return data || [];
+  };
+
+  const [bl, dp, pe, ob, ts] = await Promise.all([
+    q('blocks', 'id, name'),
+    q('departments', 'id, name, block_id'),
+    q('people', PERSON_COLS, 'full_name'),
+    q('objectives', OBJ_COLS, 'name'),
+    q('tasks', TASK_COLS, 'code')
+  ]);
+
+  /* Phòng ban và khối lấy từ DB, không có hằng số cứng nào trong file nữa. */
+  Object.keys(BLOCK).forEach(k => delete BLOCK[k]);
+  bl.forEach(b => { BLOCK[b.id] = { name: b.name }; });
+  Object.keys(DEPT).forEach(k => delete DEPT[k]);
+  dp.forEach(d => { DEPT[d.id] = { name: d.name, block: d.block_id }; });
+
+  people = pe.map(mapPerson);
+  objectives = ob.map(mapObj);
+  tasks = ts.map((t, i) => mapTask(t, i));
+
+  await loadActivityFromDb();
+
+  log(`Đọc từ Postgres: ${tasks.length} việc, ${people.length} nhân sự, ${objectives.length} nội dung kế hoạch, ${Object.keys(DEPT).length} phòng.`, 'ok');
+}
+
+/* =========================================================================
+   GHI VỀ POSTGRES
+   ========================================================================= */
+
+/* Thao tác ghi hỏng thì màn hình KHÔNG được giữ lại thay đổi — nếu không, người
+   dùng nhìn thấy một con số mà database không có. Đọc lại toàn bộ rồi vẽ lại. */
+async function writeFailed(what, err) {
+  toast(`${what} thất bại: ${errText(err)}`, 'err');
+  log(`GHI HỎNG — ${what}: ${errText(err)}. Đang đọc lại dữ liệu từ Postgres để màn hình khớp database.`, 'err');
+  try { await loadFromDb(); fillSelects(); renderAll(); }
+  catch (e2) { log('Đọc lại cũng hỏng: ' + errText(e2) + ' — bấm F5.', 'err'); }
+}
+
+/* Mã việc kế tiếp trong phòng: T-001, T-002… Tính từ dữ liệu đang có nên hai
+   người tạo cùng lúc có thể trùng — lúc đó unique index theo phòng sẽ chặn, và
+   syncTask() thử lại một lần với số mới. */
+function nextTaskCode() {
+  const n = tasks.reduce((m, t) => {
+    const k = /^T-(\d+)$/.exec(t.code || '');
+    return k ? Math.max(m, parseInt(k[1], 10)) : m;
+  }, 0);
+  return 'T-' + String(n + 1).padStart(3, '0');
+}
+
+/* Chỉ những cột THỰC SỰ đổi. Quan trọng chứ không phải tối ưu vặt: guard_employee_fields()
+   trong Postgres so from/to từng cột, nên gửi trọn 20 cột lên sẽ biến một lần nhân viên cập
+   nhật tiến độ thành "nhân viên sửa cột khoá" nếu có cột nào round-trip không khớp bit (ví dụ
+   coordinators rỗng '' đi về thành null). Gửi đúng cái đã đổi thì không có cửa cho chuyện đó. */
+function diffRow(before, after) {
+  const d = {};
+  Object.keys(after).forEach(k => {
+    if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) d[k] = after[k];
+  });
+  return d;
+}
+
+/* Gửi một việc lên DB rồi thay dòng trong bộ nhớ bằng dòng DB trả về.
+   isNew = true → insert cả dòng; ngược lại chỉ update những cột trong `row`. */
+async function syncTask(t, isNew, row) {
+  if (row === undefined) row = taskToRow(t);
+  let data, error;
+
+  if (isNew) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const code = nextTaskCode();
+      ({ data, error } = await sb.from('tasks')
+        .insert({ ...row, code, dept_id: session.dept, baseline_due_date: t.due || null })
+        .select(TASK_COLS).single());
+      if (!error) break;
+      if (error.code !== '23505') break;          // trùng khoá duy nhất → thử mã kế tiếp
+      log(`Mã việc ${code} vừa bị người khác dùng — thử mã kế tiếp.`, 'warn');
+      await loadFromDb();
+    }
+  } else {
+    /* Không đổi gì thì đừng gọi database. Gửi một update rỗng chỉ làm trigger chạy
+       không công và đẻ ra một dòng task_events vô nghĩa. */
+    if (!Object.keys(row).length) return taskOf(t.id) || t;
+    ({ data, error } = await sb.from('tasks').update(row).eq('id', t.id).select(TASK_COLS).single());
+  }
+
+  if (error) throw new Error(error.message);
+  if (!data)  throw new Error('database không trả về dòng nào — nhiều khả năng RLS chặn thao tác này.');
+
+  /* Dòng DB trả về đã qua trigger: nó mới là sự thật về done_date, due_changes,
+     reopen_count, progress và baseline_due_date. Ghi đè bản trong bộ nhớ. */
+  const i = tasks.findIndex(x => x.id === t.id);
+  const mapped = mapTask(data, i >= 0 ? tasks[i].order : tasks.length);
+  if (i >= 0) tasks[i] = mapped; else tasks.push(mapped);
+  return mapped;
+}
+
+/* Nhật ký hoạt động thật, lấy từ bảng task_events do trigger ghi.
+   Hỏng ở đây không được làm hỏng cả lần đăng nhập — cùng lắm là bảng trống. */
+async function loadActivityFromDb() {
+  activity = [];
+  try {
+    const { data, error } = await sb.from('task_events')
+      .select('actor_id, action, changes, at, tasks!inner(code)')
+      .order('at', { ascending: false }).limit(40);
+    if (error) throw new Error(error.message);
+    activity = (data || []).map(e => {
+      const cols = Object.keys(e.changes || {});
+      const verb = e.action === 'insert'
+        ? 'tạo việc'
+        : 'sửa ' + (cols.length
+            ? cols.slice(0, 3).map(c => COL_VI[c] || c).join(', ') + (cols.length > 3 ? `, +${cols.length - 3} cột` : '')
+            : 'việc');
+      return { who: e.actor_id, verb, what: (e.tasks || {}).code || '?', at: new Date(e.at) };
+    });
+  } catch (err) {
+    log('Không đọc được nhật ký hoạt động: ' + err.message, 'warn');
+  }
 }
 
 /* =========================================================================
@@ -2799,17 +3025,6 @@ function logout() {
 const GO_VIEW = { late: 'table', kanban: 'kanban', table: 'table', obj: 'obj', gantt: 'gantt' };
 
 document.addEventListener('click', e => {
-  /* Bấm một tài khoản demo = điền sẵn hai ô, chưa đăng nhập ngay —
-     để còn nhìn thấy mình sắp vào bằng tài khoản nào. */
-  const fill = e.target.closest('#loginDemo button[data-fill]');
-  if (fill) {
-    $('#luser').value = fill.dataset.fill;
-    $('#lpw').value = DEMO_PW[fill.dataset.fill] || '';
-    $('#errLogin').textContent = '';
-    $('#btnLogin').focus();
-    return;
-  }
-
   const nav = e.target.closest('#nav button[data-v]');
   if (nav) { setView(nav.dataset.v); return; }
 
@@ -2894,18 +3109,22 @@ function wire() {
   $('#mMoreWrap').addEventListener('click', () => { mMore = !mMore; $('#mMore').classList.toggle('on', mMore); });
   $('#btnNew').addEventListener('click', newTask);
   $('#btnLog').addEventListener('click', () => $('#log').classList.toggle('on'));
-  $('#btnTeam').addEventListener('click', () => toast('Bản demo chỉ có 1 phòng ban. Nhiều phòng ban sẽ làm ở GĐ 3.', 'warn'));
-  $('#btnReset').addEventListener('click', () => {
-    loadSeed(); seedActivity();
-    /* Nạp lại dữ liệu gốc cũng nạp lại bảng nhân sự → vai trò trong phiên có thể
-       đã khác. Đồng bộ phiên theo người vừa được nạp, nếu tài khoản không còn
-       thì đá về màn đăng nhập thay vì để phiên trỏ vào khoảng không. */
-    const me = personOf(ME);
-    if (!me) { logout(); return; }
-    session = { ...session, perm: me.perm, dept: me.dept, block: me.block };
-    fillSelects();
-    toast('Đã nạp lại bộ dữ liệu demo ban đầu.', 'ok');
-    renderAll();
+  $('#btnTeam').addEventListener('click', () => toast(
+    `Đang xem phòng của bạn. Database có ${Object.keys(DEPT).length} phòng; chuyển phòng ngay trên màn hình thì chưa làm.`, 'warn'));
+  $('#btnReset').addEventListener('click', async () => {
+    try {
+      await loadFromDb();
+      /* Đọc lại cũng đọc lại bảng nhân sự → vai trò của mình có thể đã bị trưởng
+         khối đổi, hoặc tài khoản đã bị xoá. Đồng bộ phiên theo dữ liệu vừa đọc,
+         không còn thì đá về màn đăng nhập thay vì để phiên trỏ vào khoảng không. */
+      const me = personOf(ME);
+      if (!me) { toast('Hồ sơ nhân sự của bạn không còn trong database.', 'err'); logout(); return; }
+      session = { ...session, perm: me.perm, dept: me.dept, block: me.block };
+      fillSelects(); renderAll();
+      toast('Đã đọc lại dữ liệu từ Postgres.', 'ok');
+    } catch (err) {
+      toast('Đọc lại thất bại: ' + errText(err), 'err');
+    }
   });
   $('#navSearch').addEventListener('input', e => {
     const q = e.target.value.trim();
@@ -2929,16 +3148,47 @@ function wire() {
   setInterval(() => { if (view === 'dash') renderActivity(); }, 60000);   // làm tươi "x phút trước"
 }
 
+/* Không vào được app thì nói rõ vì sao và phải làm gì — khoá luôn nút Đăng nhập
+   để không ai gõ mật khẩu vào một màn hình chắc chắn không nhận. */
+function deadEnd(html) {
+  $('#login .warn').innerHTML = html;
+  $('#login .warn').style.cssText = 'border-top:3px solid #8a1538';
+  $('#btnLogin').disabled = true;
+  $('#luser').disabled = true; $('#lpw').disabled = true;
+  $('#shell').hidden = true;
+  $('#login').classList.add('on');
+}
+
 /* --- khởi động --- */
-(function init() {
-  loadSeed();
-  seedActivity();
-  fillSelects();
+(async function init() {
   wire();
-  log(`Khởi động DEMO — ${tasks.length} việc giả, ${people.length} nhân sự, ${objectives.length} nội dung kế hoạch. Ngày hệ thống: ${TODAY}.`, 'ok');
-  /* Phiên KHÔNG được lưu lại: tải lại trang là phải đăng nhập lần nữa.
-     Demo cố ý không dùng localStorage để không có token nào nằm lại trên máy. */
-  showLogin();
+  fillSelects();                    // mọi mảng còn rỗng; dữ liệu về sau khi đăng nhập
+
+  if (!CFG) {
+    log('Thiếu config.js — không có địa chỉ Supabase để nối.', 'err');
+    deadEnd('<b>Thiếu cấu hình.</b> Chưa có <code>config.js</code> cạnh <code>index.html</code>, ' +
+      'nên app không biết nối tới database nào. Copy <code>config.example.js</code> thành ' +
+      '<code>config.js</code>, điền <code>url</code> và <code>anonKey</code> (Supabase → Project ' +
+      'Settings → API) rồi mở lại trang.');
+    return;
+  }
+
+  try {
+    const m = await import('https://esm.sh/@supabase/supabase-js@2');
+    sb = m.createClient(CFG.url, CFG.anonKey, {
+      /* Phiên KHÔNG lưu lại: tải lại trang là phải đăng nhập lần nữa. Cố ý không
+         dùng localStorage để không có token nào nằm lại trên máy dùng chung. */
+      auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+    });
+    log(`Khởi động — nối tới ${CFG.url}. Ngày hệ thống: ${TODAY}.`, 'ok');
+    showLogin();
+  } catch (err) {
+    log('Không tải được thư viện Supabase: ' + errText(err), 'err');
+    deadEnd('<b>Không tải được thư viện Supabase.</b> Hai nguyên nhân thường gặp: máy không ra được ' +
+      'Internet, hoặc trang đang mở bằng <code>file://</code> (double-click thẳng vào index.html). ' +
+      'Mở bằng <code>start.cmd</code> để trang chạy trên <code>http://localhost</code> — trình duyệt ' +
+      'chặn nạp thư viện từ <code>file://</code>.');
+  }
 })();
 </script>
 </body>

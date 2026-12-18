@@ -68,3 +68,8 @@ build/
 *.tmp
 *.bak
 tmp/
+
+#  Cấu hình kết nối Supabase của từng máy: URL + anon key. anon key không phải
+#  bí mật (trình duyệt nào cũng thấy nó), nhưng repo này công khai và RLS chưa
+#  kiểm thử xong, nên key chưa lên đây. Mẫu nằm ở config.example.js.
+config.js

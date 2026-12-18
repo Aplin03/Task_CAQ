@@ -1,18 +1,53 @@
 # TaskBoard — Quản lý công việc phòng ban
 
-> **Trạng thái: DEMO (GĐ 0).** Dữ liệu giả nằm trong file, **không lưu gì cả** — tải lại trang là về mặc định.
-> Mục đích của bản này: duyệt bố cục + chốt bộ chỉ số trước khi dựng app thật trên Vercel.
+> **Trạng thái: GĐ 3 — chạy trên dữ liệu thật.** Chế độ demo đã bị gỡ bỏ hoàn toàn: trong
+> `index.html` không còn một dòng dữ liệu giả hay một mật khẩu nào. Mọi dữ liệu đến từ Postgres
+> của Supabase, đăng nhập bằng email công ty, và **ai thấy gì / ai sửa được gì là do RLS quyết
+> định**, không phải do JavaScript trong trang.
 
-## Chạy thử
+## Chạy
 
-**Cách 1 — nhanh nhất:** double-click `index.html` (mở bằng Edge hoặc Chrome).
-**Cách 2:** double-click `start.cmd` → trình duyệt tự mở `http://localhost:8779`.
+Cần đúng ba thứ: một project Supabase đã áp `db/schema.sql`, một file `config.js`, và `start.cmd`.
 
-Không cần cài đặt, không cần Internet, không cần quyền admin.
+```
+copy config.example.js config.js     # rồi điền url + anonKey vào config.js
+start.cmd                            # mở http://localhost:8779
+```
 
-Trang mở ra là **màn đăng nhập**. Bấm một dòng trong khối "Tài khoản demo" để điền nhanh,
-hoặc gõ tay — mọi tài khoản demo đều dùng mật khẩu `111`. Xem mục
-[Đăng nhập & phân quyền](#đăng-nhập--phân-quyền) bên dưới.
+`url` và `anonKey` lấy ở Supabase → **Project Settings → API**.
+
+> **Phải mở qua `start.cmd`. Double-click thẳng vào `index.html` sẽ không chạy.**
+> Trang nạp thư viện `supabase-js` từ CDN, mà trình duyệt chặn nạp module từ `file://`
+> (CORS, origin `null`). Mở sai cách thì màn đăng nhập báo "Không tải được thư viện Supabase"
+> và nói luôn cách sửa. Không có `config.js` thì báo "Thiếu cấu hình" — cả hai trường hợp đều
+> khoá ô nhập, không để ai gõ mật khẩu vào một màn hình chắc chắn không nhận.
+
+> **`config.js` nằm trong `.gitignore`, cố ý.** anon key không phải mật khẩu — trình duyệt nào
+> cũng thấy nó — nhưng thứ duy nhất đứng giữa người cầm key và dữ liệu của phòng là RLS. Repo
+> này công khai, nên nguyên tắc là: **chỉ điền key sau khi `db/rls-tests.sql` xanh hết 11 khối.**
+
+> **Không có mạng thì không chạy được, và không còn đường lui.** Trước đây bản demo offline gánh
+> việc đó; nay nó đã bị gỡ. Cần trình bày khi không có mạng thì phải lấy lại bản demo từ lịch sử
+> git (commit trước `26ab4cf`), không phải từ file hiện tại.
+
+### Đường ghi: database quyết định, không phải trình duyệt
+
+Mọi thao tác sửa đều gửi lên Postgres **trước**, rồi lấy **dòng DB trả về làm sự thật** và vẽ lại
+màn hình từ đó (`syncTask()` trong `index.html`). Lý do: `done_date`, `due_changes`, `reopen_count`,
+`progress` khi xong và việc khoá `baseline_due_date` đều do **trigger** `tasks_apply_rules()` quyết
+định — chép lại cái logic đó bằng JavaScript là cách chắc chắn nhất để hai bên lệch nhau.
+
+Ghi hỏng (RLS từ chối, mất mạng, ràng buộc khoá ngoại) → app **đọc lại toàn bộ từ Postgres rồi vẽ
+lại**, chứ không giữ lại thay đổi trên màn hình. Thà thấy thao tác của mình biến mất kèm thông báo
+đỏ, còn hơn nhìn một con số mà database không hề có.
+
+Hai thứ còn chưa nối:
+
+- **Thêm nhân sự chỉ tạo hồ sơ, chưa tạo tài khoản đăng nhập** (`people.user_id` để null). Người đó
+  gán việc được ngay nhưng chưa vào được app. Tạo tài khoản phải tạo `auth.users`, việc đó cần
+  `service_role` key — thứ tuyệt đối không được có mặt trong trình duyệt. Nó nằm ở Edge Function
+  `supabase/functions/admin-create-user`, **chưa triển khai**.
+- **Xoá việc** chưa có trên giao diện (lược đồ dùng xoá mềm `deleted`). Hiện chỉ chuyển sang *Đã huỷ*.
 
 ## 7 màn hình
 
@@ -108,8 +143,8 @@ Màn này là **kế hoạch một năm của phòng** (từng mang tên "Mục 
 
 Trang mở ra là màn đăng nhập; chưa đăng nhập thì **không thấy việc nào và không ghi được gì**.
 Tài khoản do **admin (trưởng phòng / trưởng khối) cấp** trong màn Cài đặt — không có tự đăng ký.
-Phiên **không lưu qua lần tải lại**: F5 là phải đăng nhập lại (demo cố ý không dùng `localStorage`,
-để không có mẩu đăng nhập nào nằm lại trên máy).
+Phiên **không lưu qua lần tải lại**: F5 là phải đăng nhập lại (`persistSession: false` — cố ý không
+dùng `localStorage`, để không có mẩu đăng nhập nào nằm lại trên máy dùng chung).
 
 ### Hai thứ khác nhau, đừng trộn
 
@@ -151,22 +186,25 @@ Phiên **không lưu qua lần tải lại**: F5 là phải đăng nhập lại 
 - Trên **Kanban**, thẻ của người khác **không kéo được** (`draggable="false"`), thẻ của mình kéo bình thường.
 - Trưởng phòng **không tự đổi được vai trò của chính mình** (ô bị khoá) và **không cấp được vai trưởng khối** (lựa chọn đó bị bỏ khỏi danh sách).
 
-### Tài khoản demo
+### Tài khoản
 
-Mật khẩu **tất cả** đều là `111`.
+Đăng nhập bằng **email công ty + mật khẩu**, do Supabase Auth giữ (đã băm). Trang web không so
+mật khẩu, không giữ bản sao nào, và **không lưu phiên**: tải lại trang là phải đăng nhập lại
+(`persistSession: false`) — cố ý, để không có token nào nằm lại trên máy dùng chung.
 
-| Tên đăng nhập | Người | Vai trò hệ thống |
-|---|---|---|
-| `mai` | Trần Thị Mai | Nhân viên |
-| `hung` | Nguyễn Văn Hùng | Trưởng phòng |
-| `dang` | Trương Hải Đăng | Trưởng khối |
+Tài khoản đầu tiên tạo bằng tay theo mục 8 trong `db/schema.sql`. Những tài khoản sau cần Edge
+Function `admin-create-user` (chưa triển khai).
 
-Còn `bao` · `ha` · `tri` · `lan` · `tuan` · `vy` đều là nhân viên, cùng mật khẩu.
+Đăng nhập xong app còn chặn thêm hai trường hợp, vì cả hai đều dẫn tới một màn hình trống mà
+người dùng không hiểu vì sao:
 
-> ⚠️ **Mật khẩu demo KHÔNG phải bảo mật.** Chúng nằm ngay trong `index.html` (hằng `DEMO_PW`),
-> ai mở DevTools (F12) cũng đọc được. Chúng chỉ để thử luồng đăng nhập và thử từng vai trò.
-> Phân quyền thật là **RLS ở Postgres**, không phải JavaScript — xem `db/schema.sql`.
-> Khi nối Supabase thì xoá `DEMO_PW` và khối "Tài khoản demo" ở màn đăng nhập đi.
+- `auth.users` **không gắn dòng `people` nào** → báo "chưa được gắn hồ sơ nhân sự" rồi đăng xuất.
+  (`my_person()` null thì RLS không cho thấy gì cả — app trống trơn chứ không phải app hỏng.)
+- `people.active = false` → báo tài khoản bị khoá rồi đăng xuất.
+
+> Mọi lệnh kiểm quyền trong `index.html` chỉ để **giao diện** khỏi mời người ta bấm một nút chắc
+> chắn hỏng. Hàng rào thật là RLS ở Postgres. Thêm một lệnh kiểm vào JavaScript không làm hệ thống
+> an toàn hơn; bỏ một policy ở `db/schema.sql` thì có.
 
 ### Nhật ký
 
@@ -178,13 +216,15 @@ Mọi dòng trong nhật ký thao tác (nút ⋮ ở đáy sidebar) nay ghi kèm
 Màn **Cài đặt** (nhóm "Hệ thống" ở sidebar) chỉ hiện với **trưởng phòng và trưởng khối**. Nội dung:
 
 - **Danh sách nhân sự & tài khoản** — họ tên, **tên đăng nhập**, **vai trò hệ thống**, chức danh, tổ, WIP tối đa, năng lực giờ/tuần. Sửa tại chỗ, lưu ngay khi rời ô.
-- **Thêm tài khoản** — hàng cuối bảng: họ tên + tên đăng nhập + vai trò + chức danh + tổ + WIP + giờ/tuần. Mật khẩu khởi tạo trong bản demo là `111`.
+- **Thêm nhân sự** — hàng cuối bảng: họ tên + tên đăng nhập + vai trò + chức danh + tổ + WIP + giờ/tuần. Tạo ra **hồ sơ nhân sự, chưa phải tài khoản đăng nhập** (`people.user_id` để null): gán việc được ngay, nhưng chưa vào được app. Cấp tài khoản cần Edge Function `admin-create-user`, chưa triển khai.
 - **Danh sách nội dung kế hoạch** — tên nội dung, niên độ (năm), người phụ trách.
 - **Danh mục cố định trong mã nguồn** — trạng thái việc, loại việc, ô ưu tiên, nhãn nguyên nhân trễ. Chỉ xem; muốn đổi phải sửa mã.
 
-**Mã PIN `111` cũ đã bỏ hẳn.** Mục này nay khoá bằng vai trò, không còn hỏi mã nào.
+Mục này khoá bằng **vai trò hệ thống**, không hỏi mã PIN nào.
 
-Ràng buộc để khỏi vỡ dữ liệu: không xoá được nhân sự còn việc đang gắn hoặc đang phụ trách một nội dung kế hoạch, không xoá được chính mình, không xoá được nội dung kế hoạch còn việc, không để trống tên, WIP và giờ/tuần phải lớn hơn 0, không trùng tên, **tên đăng nhập bắt buộc có, không trùng, chỉ gồm chữ thường / số / `.` / `_`**. Đổi tên đăng nhập thì mật khẩu đi theo.
+Ràng buộc để khỏi vỡ dữ liệu: không xoá được nhân sự còn việc đang gắn hoặc đang phụ trách một nội dung kế hoạch, không xoá được chính mình, không xoá được nội dung kế hoạch còn việc, không để trống tên, WIP và giờ/tuần phải lớn hơn 0, không trùng tên, **tên đăng nhập bắt buộc có, không trùng, chỉ gồm chữ thường / số / `.` / `_`**. Mấy ràng buộc này có cả ở giao diện lẫn ở `db/schema.sql`; database mới là nơi chặn thật, nên xoá hụt ở màn hình thì vẫn bị `on delete restrict` chặn lại.
+
+`tên đăng nhập` nay chỉ còn là **tên hiển thị ngắn**, không phải thứ dùng để đăng nhập — đăng nhập bằng email ở `auth.users`, màn hình này không chạm tới được.
 
 ## Lược đồ database — `db/schema.sql`
 
@@ -240,7 +280,9 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
 
 ## Cách kiểm thử nhanh
 
-1. Mở `index.html` trên Edge/Chrome (hoặc `start.cmd`). Màn đăng nhập hiện ra — gõ sai mật khẩu một lần để xem câu báo lỗi, rồi bấm dòng **Nguyễn Văn Hùng** trong khối tài khoản demo và bấm **Đăng nhập**.
+1. Chạy `start.cmd`. Màn đăng nhập hiện ra — gõ sai mật khẩu một lần để xem câu báo lỗi (phải là "Email hoặc mật khẩu không đúng", KHÔNG được nói rõ sai cái nào), rồi đăng nhập bằng tài khoản trưởng phòng / trưởng khối thật.
+   Kiểm luôn hai đường hỏng: đổi tên `config.js` đi → phải báo "Thiếu cấu hình" và khoá ô nhập; double-click thẳng `index.html` → phải báo "Không tải được thư viện Supabase".
+   Tên phòng ở sidebar và ở thẻ góc trên phải là tên phòng lấy từ database, không phải chữ cứng.
 2. Bấm lần lượt 7 mục ở sidebar, rồi thử 2 tab trên đầu trang.
 3. Đang đứng ở **Kanban**, nhấn phím **N** → app tự nhảy sang Bảng việc rồi mới mở biểu mẫu tạo việc. Bỏ trống tên, bấm "Tạo việc" → phải hiện lỗi đỏ dưới ô.
 4. Điền tên + chọn PIC + hạn, bật công tắc **Tạo tiếp**, bấm `⌘↵` (hoặc Ctrl+Enter) → tạo xong mở ngay biểu mẫu trống kế tiếp.
@@ -254,34 +296,47 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
 12. **Kế hoạch**: màn mở ra là 5 nội dung gập sẵn, **không có biểu đồ nào**. Bấm một nội dung → xổ ra bảng việc con (tên việc · PIC · tiến độ % · hạn). Bấm một việc con → modal **chỉ xem**. Để nguyên nội dung đang mở rồi sang màn khác và quay lại → vẫn mở.
 13. **Bảng việc**: mở 1 việc → sửa tên, dời hạn, bấm Lưu → được. Mở lại việc đó → modal hiện chip "đã dời hạn 1 lần" và "lệch +N ngày". Gõ bất kỳ chữ gì vào ô **Phối hợp** (kể cả tên ngoài công ty, có dấu phẩy) → lưu và mở lại vẫn còn nguyên.
 14. **Bảng việc**: bấm "⤓ CSV đang lọc" và "⤓ CSV toàn bộ" → mở bằng Excel, tiếng Việt không lỗi font.
-15. **Phân quyền — đăng xuất** (nút mũi tên ở đáy sidebar) rồi đăng nhập lại bằng `mai` / `111`:
+15. **Phân quyền — đăng xuất** (nút mũi tên ở đáy sidebar) rồi đăng nhập lại bằng một tài khoản `nhan_vien`:
     - sidebar **không còn** nút Cài đặt;
     - mở một việc của Mai ở Bảng việc → tên việc, PIC, hạn, ước lượng… xám và viền nét đứt, chỉ còn trạng thái / tiến độ / giờ thực tế / mô tả / lý do chặn / nguyên nhân trễ gõ được; chân ô chi tiết có dòng vàng nhắc;
     - mở một việc của người khác → **chỉ xem**, không có nút Lưu;
     - sang Kanban: thẻ của Mai kéo được, thẻ người khác không;
     - nhấn **N** → biểu mẫu tạo việc mở ra, ô PIC khoá sẵn vào Trần Thị Mai.
-16. Đăng nhập lại bằng `dang` / `111` (trưởng khối) → có đủ mọi quyền của trưởng phòng, và trong Cài đặt danh sách vai trò có thêm lựa chọn **Trưởng khối**.
-17. F12 → Console phải sạch, không dòng đỏ nào.
+16. Đăng nhập lại bằng tài khoản `truong_khoi` → có đủ mọi quyền của trưởng phòng, và trong Cài đặt danh sách vai trò có thêm lựa chọn **Trưởng khối**.
+16b. **Kiểm đường ghi thật**: sửa một việc rồi bấm Lưu → F5 → thay đổi vẫn còn (nếu mất, nghĩa là chỉ ghi vào bộ nhớ). Dời hạn một việc → chip "đã dời hạn N lần" phải tăng đúng, vì con số đó do trigger trong Postgres đếm chứ không phải trình duyệt. Đang là nhân viên mà sửa được một ô bị khoá → đó là **lỗ hổng RLS**, ghi lại và sửa ở `db/schema.sql`.
+17. F12 → Console phải sạch, không dòng đỏ nào. Nhật ký thao tác (nút ⋮ đáy sidebar) không được có dòng "GHI HỎNG" hay "Promise vỡ không ai bắt".
 
-## Những gì bản demo CHƯA có
+## Những gì CHƯA có
 
-- Không lưu dữ liệu (chưa có Supabase, chưa deploy). Đăng nhập chạy hoàn toàn trong trình duyệt, mật khẩu nằm trong file.
-- Chưa có đổi mật khẩu, quên mật khẩu, khoá tài khoản sau N lần sai — việc của Supabase Auth ở GĐ 3.
-- Giao diện **nhiều phòng ban** chưa làm (chọn phòng, xem gộp theo khối). Dữ liệu và `schema.sql` đã chừa sẵn cột `dept`/`block`; demo chỉ có 1 phòng `d1` thuộc 1 khối `k1`.
-- CFD và cycle time quá khứ đang **suy ra từ mốc ngày**, chưa có nhật ký sự kiện thật (GĐ 4).
-- Không còn màn hình báo cáo chỉ số; nếu sau này cần, dựng lại từ `computeMetrics()` đã có sẵn.
+- **Tạo tài khoản đăng nhập từ màn Cài đặt** — cần Edge Function `admin-create-user`, đã viết nhưng chưa triển khai. Hiện chỉ thêm được hồ sơ nhân sự chưa có tài khoản.
+- **Đổi mật khẩu / quên mật khẩu / khoá sau N lần sai** — Supabase Auth có sẵn, chưa gắn vào giao diện.
+- **Xoá việc** — lược đồ dùng xoá mềm (`deleted`) nhưng giao diện chưa có nút; hiện chỉ chuyển sang *Đã huỷ*.
+- **Nhiều phòng ban trên giao diện** (chọn phòng, xem gộp theo khối). Dữ liệu, RLS và `schema.sql` đã chạy đúng theo phòng rồi; chỉ thiếu nút chuyển phòng.
+- **`depends_on` là mảng MÃ việc, không phải khoá ngoại.** Trong database nó là `text[]` chứa `'T-001'`, không ràng buộc gì tới `tasks.id`. Xoá một việc thì mấy việc phụ thuộc nó vẫn trỏ vào mã không còn. Giao diện xử lý được (tra theo mã, xem `taskOfCode()`), nhưng đây là **nợ kỹ thuật** — sửa thì phải đổi lược đồ sang bảng nối `task_deps`.
+- **CFD và cycle time quá khứ** vẫn suy ra từ mốc ngày. Bảng `task_events` nay đã ghi thật (trigger `log_task_event`), nhưng chỉ số chưa đọc từ đó (GĐ 4).
 - Chưa có bình luận, tệp đính kèm, nhắc việc, giao diện điện thoại.
 - Font đang dùng font hệ thống; bản thật sẽ bundle Be Vietnam Pro.
 - Ô tìm kiếm ở sidebar chỉ lọc theo tên/mã việc, chưa có tìm kiếm toàn văn.
-- Nhật ký "Hoạt động gần đây" là dữ liệu mồi + thao tác trong phiên; GĐ 4 mới lấy từ lịch sử thật.
+- Chưa deploy. Mỗi máy hiện chạy bằng `start.cmd` + `config.js` của riêng nó.
 
 ## Lộ trình tiếp theo
 
-GĐ 1 chốt mô hình dữ liệu + tài liệu → GĐ 2 lên Vercel bản tĩnh → GĐ 3 Supabase (dữ liệu thật + đăng nhập) → GĐ 4 chỉ số từ lịch sử thật → GĐ 5 hoàn thiện.
+GĐ 1 chốt mô hình dữ liệu + tài liệu → GĐ 2 lên Vercel bản tĩnh → **GĐ 3 Supabase (đang ở đây)** → GĐ 4 chỉ số từ lịch sử thật → GĐ 5 hoàn thiện.
 
-Việc cụ thể còn lại cho GĐ 3, đã chuẩn bị sẵn ở lượt này:
+Trạng thái GĐ 3:
 
-1. Áp `db/schema.sql` lên một project Supabase **nháp**, rồi chạy `db/rls-tests.sql` — từng khối một, bắt đầu từ **khối 0**. Khối 0 hỏng thì dừng: mọi khối sau sẽ cho kết quả giả.
-2. Tạo trưởng phòng đầu tiên bằng tay (mục 8 trong `schema.sql`).
-3. Viết Edge Function `admin-create-user` để màn Cài đặt tạo được tài khoản thật.
-4. Thay `DEMO_PW` + `doLogin()` trong `index.html` bằng `supabase.auth.signInWithPassword`, và xoá khối "Tài khoản demo" ở màn đăng nhập.
+| | |
+|---|---|
+| Áp `db/schema.sql` lên project Supabase | ✅ xong |
+| Tạo tài khoản đầu tiên bằng tay (mục 8) | ✅ xong |
+| Nạp dữ liệu mẫu `db/seed-dev.sql` | ✅ xong — 2 nhân sự, 6 việc, 7 dòng nhật ký |
+| Chạy `db/rls-tests.sql` | ⏳ **mới qua khối 0–2**, còn khối 3→10 |
+| Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
+| Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong — chưa chạy thử lần nào |
+
+Việc kế tiếp, theo đúng thứ tự:
+
+1. **Chạy nốt `db/rls-tests.sql` khối 3 → 10.** Đây là việc quan trọng nhất còn lại: anon key nằm trong trình duyệt của mọi người dùng, nên RLS là hàng rào duy nhất, mà nó mới được kiểm 3/11 khối.
+2. Mở app bằng `start.cmd`, đăng nhập, chạy lại mục [Cách kiểm thử nhanh](#cách-kiểm-thử-nhanh) trên dữ liệu thật. Toàn bộ đường ghi ở lượt này **chưa chạy thử lần nào** — chưa có môi trường chạy JavaScript trên máy để kiểm.
+3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật.
+4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối".
