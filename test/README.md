@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-58 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+93 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -33,6 +33,14 @@ python -m playwright install chromium
 | D | `diffRow`/`taskToRow`/`nextTaskCode` — chỉ gửi cột thật sự đổi |
 | E | Chặn quyền ở lớp hiển thị |
 | F | Ghi hỏng thì lỗi ném ra ngoài, không nuốt lặng |
+| G | Card công việc: ô **Phụ thuộc** chọn theo TÊN mà lưu bằng MÃ · nhãn "Kế hoạch" · ô Phối hợp không còn chữ gợi ý · tên việc phải duy nhất trong phòng · ô Phụ thuộc bị khoá đúng cách (cả dropdown lẫn nút ×, kể cả khi vẽ lại) |
+| H | Tổng quan: lọc theo PIC · `— việc chưa gán ai —` · PIC biến mất thì tự trả về cả phòng · **bộ lọc không lan sang màn khác** |
+
+> Khối G và H đã được **thử phá có chủ đích**: cho bộ lọc Tổng quan lan sang
+> `computeMetrics()`, cho dropdown hiện mã thay vì tên, bỏ lọc việc đã chọn, bỏ khoá
+> nút ×. Cả bốn đều bị bắt. Riêng `G20b`/`G21` vẫn đạt khi bỏ khoá nút × — đúng như
+> phải thế, vì lần vẽ ĐẦU có đường khoá khác lo; chỗ hở nằm ở lần vẽ LẠI, và `G20c`
+> mới là phép thử canh nó. Ba phép thử này phủ ba đường khác nhau, không trùng nhau.
 
 ### Nó KHÔNG kiểm cái gì
 

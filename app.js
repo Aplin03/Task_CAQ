@@ -469,8 +469,17 @@ function renderActivity() {
    ========================================================================= */
 
 /** Ảnh chụp số liệu tại một mốc ngày (đếm thuần, không công thức) */
+/* Bộ lọc PIC của RIÊNG màn Tổng quan. '' = cả phòng (mặc định, y như trước khi
+   có ô này), '_none' = việc chưa gán ai, còn lại là id một người.
+   Cố ý KHÔNG đụng vào computeMetrics(): hàm đó còn nuôi đường găng ở Gantt, tồn
+   giờ ở Bảng việc và tiến độ ở màn Kế hoạch. Lọc ở đó là ba màn kia đổi theo mà
+   không ai yêu cầu. Ở đây chỉ lọc tại chỗ dùng. */
+let dashPic = '';
+const dashKeep = t => !dashPic || (dashPic === '_none' ? !t.pic : t.pic === dashPic);
+
 function snapshot(end) {
-  const live = liveTasks().filter(t => t.status !== 'cancelled' && t.createdAt && t.createdAt <= end);
+  const live = liveTasks().filter(dashKeep)
+    .filter(t => t.status !== 'cancelled' && t.createdAt && t.createdAt <= end);
   const doneBy = t => t.done && t.done <= end;
   return {
     total:   live.length,
@@ -568,6 +577,21 @@ function statCard(o) {
 }
 
 function renderDash(M) {
+  /* Người đang được lọc có thể biến mất giữa chừng: bị xoá, đổi phòng, hoặc vừa
+     đăng nhập bằng tài khoản khác. Trả về cả phòng, đừng để màn hình hiện 0 việc
+     mà không nói vì sao. */
+  if (dashPic && dashPic !== '_none' && !myPeople().some(p => p.id === dashPic)) dashPic = '';
+  const dsel = $('#dPic');
+  if (dsel && dsel.value !== dashPic) dsel.value = dashPic;
+  const dnote = $('#dPicNote');
+  if (dnote) {
+    const ai = dashPic === '_none' ? 'việc chưa gán ai'
+             : dashPic ? (personOf(dashPic) || {}).name : '';
+    /* Bốn thẻ số ở trên ghi "Tổng số việc", "Trễ hạn"... mà không ghi "của ai".
+       Lọc rồi thì phải nói rõ, nếu không người đọc tưởng đó là số của cả phòng. */
+    dnote.textContent = ai ? `Mọi số liệu dưới đây chỉ tính ${ai}.` : '';
+  }
+
   const now = snapshot(TODAY), prev = snapshot(endOfPrevMonth());
   const delta = (a, b) => b ? Math.round((a - b) / b * 100) : (a ? 100 : 0);
 
@@ -585,7 +609,9 @@ function renderDash(M) {
 
   /* ---- Hoạt động công việc (cột = tạo mới, đường = hoàn thành) ---- */
   const mode = ($('#actRange') || {}).value || 'd30';
-  const live = M.live;
+  /* M.live/M.open là của CẢ phòng và còn được màn Kế hoạch dùng — lọc tại chỗ,
+     không sửa M, nếu không màn kia đổi theo. */
+  const live = M.live.filter(dashKeep);
   let rows;
   if (mode === 'w12') {
     const w0 = weekStart(TODAY);
@@ -620,7 +646,7 @@ function renderDash(M) {
 
   /* ---- Công việc thực hiện ---- */
   const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-  const all = M.open.filter(t => t.due).sort((a, b) => a.due.localeCompare(b.due));
+  const all = M.open.filter(dashKeep).filter(t => t.due).sort((a, b) => a.due.localeCompare(b.due));
   const up = all.slice(0, 8);
   $('#upN').textContent = all.length;
   $('#upcoming').innerHTML = up.map(t => {
@@ -680,7 +706,7 @@ function renderTable() {
     `<th data-sort="${c.k}" ${c.w ? `style="width:${c.w}"` : ''}>${esc(c.t)}${sortKey === c.k ? ` <span class="ar">${sortDir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('') + '</tr></thead>';
   const rowHtml = t => `<tr data-open="${t.id}" class="${isOpen(t) ? '' : 'dim'}" style="cursor:pointer">
     <td class="mono">${esc(t.code)}</td>
-    <td><b>${esc(t.title)}</b>${t.dep && t.dep.length ? `<div style="font-size:11px;color:var(--muted)">⟵ phụ thuộc ${t.dep.join(', ')}</div>` : ''}${t.blockedReason ? `<div style="font-size:11px;color:#8a1538">🚫 ${esc(t.blockedReason)}</div>` : ''}${hygieneMiss(t).length ? `<div style="font-size:11px;color:#92400E">⚠ thiếu ${esc(hygieneMiss(t).join(', '))}</div>` : ''}</td>
+    <td><b>${esc(t.title)}</b>${t.dep && t.dep.length ? `<div style="font-size:11px;color:var(--muted)">⟵ phụ thuộc ${esc(t.dep.map(depLabel).join(', '))}</div>` : ''}${t.blockedReason ? `<div style="font-size:11px;color:#8a1538">🚫 ${esc(t.blockedReason)}</div>` : ''}${hygieneMiss(t).length ? `<div style="font-size:11px;color:#92400E">⚠ thiếu ${esc(hygieneMiss(t).join(', '))}</div>` : ''}</td>
     <td>${whoHtml(t.pic)}</td>
     <td style="font-size:12px">${objOf(t.obj) ? esc(objOf(t.obj).name) : '<span class="muted">— chưa gắn</span>'}</td>
     <td>${eisBadge(t)}</td>
@@ -1024,6 +1050,12 @@ function renderObj(M) {
    MODAL — tạo / sửa việc (thao tác kiểu command dialog)
    ========================================================================= */
 let mId = null, mMore = false, mDetail = false, mRo = false;
+/* Các việc đang được chọn làm "phụ thuộc", giữ bằng MÃ việc trong lúc modal mở.
+   Người dùng chỉ nhìn thấy TÊN, nhưng cái lưu xuống database vẫn là mã:
+   tasks.depends_on là text[] mã việc, và Gantt lẫn đường găng đều dựng đồ thị
+   theo mã (xem criticalPath). Lưu theo tên thì đổi tên một việc là đứt hết liên
+   kết của mọi việc trỏ tới nó — mã việc không bao giờ đổi. */
+let mDepSel = [];
 
 /* id TẠM cho bản nháp đang mở trong biểu mẫu. id thật là uuid do Postgres sinh
    lúc insert; bản nháp chỉ cần một khoá không đụng ai để tìm lại trong mảng. */
@@ -1043,6 +1075,35 @@ function blankTask() {
     reopen: 0, dueChanges: 0, createdAt: TODAY, order: tasks.length
   };
 }
+/* ---------- Phụ thuộc: chọn theo TÊN việc, lưu theo MÃ việc ----------
+   Danh sách chỉ gồm việc CÙNG PHÒNG với việc đang mở. Đó cũng đúng là phạm vi
+   mà tên việc được bắt phải duy nhất (xem uniqueTitleErr và
+   db/patch-04-ten-viec-duy-nhat.sql). Gộp cả phòng khác vào thì hai việc trùng
+   tên của hai phòng sẽ hiện ra y hệt nhau trong dropdown, không ai phân biệt nổi. */
+const depDept = t => deptOfTask(t) || (session ? session.dept : null);
+/** Việc có thể chọn làm phụ thuộc cho t: cùng phòng, còn sống, không phải chính nó. */
+const depCandidates = t => liveTasks()
+  .filter(x => x.code && x.code !== t.code && x.status !== 'cancelled' && deptOfTask(x) === depDept(t))
+  .sort((a, b) => a.title.localeCompare(b.title, 'vi'));
+/** Mã việc -> tên để hiển thị. Việc đã bị xoá thì KHÔNG im lặng bỏ đi: giữ lại mã
+ *  và đánh dấu, vì bỏ đi là âm thầm sửa dữ liệu của người ta. */
+const depLabel = code => { const x = taskOfCode(code); return x ? x.title : code + ' (không còn)'; };
+
+/** Chuẩn hoá tên việc để so trùng: bỏ khoảng trắng thừa, không phân biệt HOA/thường.
+ *  Phải khớp ĐÚNG cách db/patch-04-ten-viec-duy-nhat.sql dựng chỉ mục, nếu không
+ *  giao diện cho lưu mà database từ chối — hoặc tệ hơn, ngược lại. */
+const normTitle = s => (s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+/** Trả về câu báo lỗi nếu tên bị trùng trong CÙNG PHÒNG, hoặc '' nếu không trùng.
+ *  Bắt trùng tên là điều kiện để ô "Phụ thuộc" chọn theo tên có nghĩa: hai việc
+ *  cùng tên thì dropdown hiện ra hai dòng y hệt nhau, chọn cái nào cũng như nhau.
+ *  Đây mới chỉ là lớp giao diện — hàng rào thật là chỉ mục unique ở Postgres. */
+function uniqueTitleErr(t, title) {
+  const n = normTitle(title);
+  const trung = liveTasks().find(x => x.id !== t.id && x.status !== 'cancelled' &&
+    deptOfTask(x) === depDept(t) && normTitle(x.title) === n);
+  return trung ? `Phòng đã có việc tên này (${trung.code}). Tên việc phải khác nhau để ô "Phụ thuộc" chọn được đúng việc.` : '';
+}
+
 const prop = (icon, label, value, err) =>
   `<div class="prop"><span class="pl">${icon}${esc(label)}</span><span class="pv">${value}${err ? `<div class="ferr" id="${err}"></div>` : ''}</span></div>`;
 const optList = (arr, cur, fmt, none) =>
@@ -1158,7 +1219,7 @@ function openModal(id, ro) {
 const FIELD_EL = {
   title: '#mTitle', desc: '#mDesc', status: '#mStatus', pic: '#mPic', coord: '#mCoord', obj: '#mObj',
   type: '#mType', imp: '#mEis', start: '#mStart', due: '#mDue', est: '#mEst',
-  progress: '#mProg', act: '#mAct', dep: '#mDep', blockedReason: '#mBlock', delayTag: '#mDelay'
+  progress: '#mProg', act: '#mAct', dep: '#mDepAdd', blockedReason: '#mBlock', delayTag: '#mDelay'
 };
 function lockFields(t) {
   Object.entries(FIELD_EL).forEach(([f, sel]) => {
@@ -1167,6 +1228,14 @@ function lockFields(t) {
     if (!el) return;
     if (el.tagName === 'SPAN') $$(sel + ' button').forEach(b => b.disabled = true);   // .seg
     else el.disabled = true;
+    /* Ô phụ thuộc có hai phần: dropdown để THÊM và các nút × để BỎ. Khoá mỗi
+       dropdown là vẫn bỏ được phụ thuộc — khoá nửa vời còn tệ hơn không khoá,
+       vì nhìn thì tưởng đã chặn. Đánh dấu để renderDepPicker khoá luôn các nút ×,
+       và để nó không tự mở lại dropdown ở lần vẽ sau. */
+    if (f === 'dep') {
+      el.dataset.locked = '1';
+      $$('#mDepChips button').forEach(b => b.disabled = true);
+    }
   });
 }
 
@@ -1190,8 +1259,8 @@ function renderModalBody(t, isNew) {
     <div class="props">
       ${prop(IC.circle, 'Trạng thái', segStatus)}
       ${prop(IC.user, 'Đầu mối (PIC)', `<select id="mPic">${optList(myPeople(), t.pic, p => `${p.name} · ${p.role}`, '— chưa gán —')}</select>`, 'errPic')}
-      ${prop(IC.users, 'Phối hợp', `<input id="mCoord" type="text" style="width:100%" value="${esc(t.coord || '')}" placeholder="Bộ phận / người phối hợp — gõ tự do, ví dụ: P. Tài chính, anh Khoa">`)}
-      ${prop(IC.target, 'Nội dung kế hoạch', `<select id="mObj">${optList(myObjectives(), t.obj, o => o.name, '— chưa gắn —')}</select>`)}
+      ${prop(IC.users, 'Phối hợp', `<input id="mCoord" type="text" style="width:100%" value="${esc(t.coord || '')}">`)}
+      ${prop(IC.target, 'Kế hoạch', `<select id="mObj">${optList(myObjectives(), t.obj, o => o.name, '— chưa gắn —')}</select>`)}
       ${prop(IC.build, 'Loại việc', `<select id="mType">${optList(Object.entries(WORK_TYPE), t.type, e => e[1])}</select>`)}
       ${prop(IC.flag, 'Ưu tiên', segEis)}
       ${prop(IC.cal, 'Bắt đầu → Hạn', `<input id="mStart" type="date" value="${t.start || ''}"> <span class="muted">→</span> <input id="mDue" type="date" value="${t.due || ''}">`, 'errDue')}
@@ -1212,7 +1281,8 @@ function renderModalBody(t, isNew) {
       <div class="props" style="border-top:0;padding-top:4px">
         ${prop(IC.gauge, 'Tiến độ', `<input id="mProg" type="number" min="0" max="100" step="5" style="width:72px" value="${t.progress || 0}"> <span class="muted" style="font-size:12px">%</span>`, 'errProg')}
         ${prop(IC.clock, 'Giờ thực tế', `<input id="mAct" type="number" min="0" step="1" style="width:84px" value="${t.act ?? ''}" placeholder="giờ">`)}
-        ${prop(IC.link, 'Phụ thuộc', `<input id="mDep" type="text" style="width:100%" value="${esc((t.dep || []).join(', '))}" placeholder="T-001, T-002">`, 'errDep')}
+        ${prop(IC.link, 'Phụ thuộc', `<select id="mDepAdd" style="width:100%"></select>
+          <div id="mDepChips" class="depchips"></div>`, 'errDep')}
         ${prop(IC.circle, 'Lý do bị chặn', `<input id="mBlock" type="text" style="width:100%" value="${esc(t.blockedReason || '')}" placeholder="Ví dụ: chờ Pháp chế duyệt mẫu">`)}
         ${prop(IC.tag, 'Nguyên nhân trễ', `<select id="mDelay">${optList(Object.entries(DELAY_TAGS), t.delayTag, e => e[1], '— không ghi nhận —')}</select>`)}
       </div>
@@ -1246,6 +1316,47 @@ function renderModalBody(t, isNew) {
       $('#errDue').innerHTML = `<span style="color:var(--amber)">Dời hạn sẽ được ghi nhận (hạn gốc ${viDate(t2.baseDue)} giữ nguyên).</span>`;
     else $('#errDue').textContent = '';
   });
+
+  /* --- phụ thuộc: chọn tên từ dropdown, bỏ bằng nút × trên từng thẻ --- */
+  mDepSel = (t.dep || []).slice();
+  renderDepPicker(t);
+  $('#mDepAdd').addEventListener('change', e => {
+    const code = e.target.value;
+    if (code && !mDepSel.includes(code)) mDepSel.push(code);
+    $('#errDep').textContent = '';
+    renderDepPicker(t);
+  });
+  $('#mDepChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-depdel]');
+    if (!b || b.disabled) return;
+    mDepSel = mDepSel.filter(c => c !== b.dataset.depdel);
+    $('#errDep').textContent = '';
+    renderDepPicker(t);
+  });
+}
+
+/** Vẽ lại dropdown + các thẻ đã chọn. Gọi lại sau mỗi lần thêm/bớt. */
+function renderDepPicker(t) {
+  const sel = $('#mDepAdd'), box = $('#mDepChips');
+  if (!sel || !box) return;
+  const conLai = depCandidates(t).filter(x => !mDepSel.includes(x.code));
+  /* Không còn việc nào để chọn thì nói thẳng lý do, đừng để một dropdown rỗng
+     bắt người ta tự đoán là hỏng hay là hết. */
+  sel.innerHTML = conLai.length
+    ? `<option value="">— chọn việc mà việc này phải chờ —</option>` +
+      conLai.map(x => `<option value="${esc(x.code)}">${esc(x.title)}</option>`).join('')
+    : `<option value="">${esc(depCandidates(t).length ? 'đã chọn hết việc trong phòng' : 'phòng chưa có việc nào khác')}</option>`;
+  /* mRo (chỉ xem) phải tính ở đây chứ không chỉ dựa vào vòng khoá chung chạy một
+     lần sau renderModalBody: renderDepPicker còn được gọi lại mỗi lần thêm/bớt,
+     và nếu nó tự mở khoá lại thì người chỉ được xem lại sửa được. */
+  const khoa = !!sel.dataset.locked || mRo;
+  sel.disabled = !conLai.length || khoa;
+  box.innerHTML = mDepSel.map(c => {
+    const mat = !taskOfCode(c);
+    return `<span class="depchip${mat ? ' gone' : ''}">${esc(depLabel(c))}
+      <button type="button" data-depdel="${esc(c)}" title="Bỏ phụ thuộc này" aria-label="Bỏ ${esc(depLabel(c))}">×</button></span>`;
+  }).join('');
+  if (khoa) $$('#mDepChips button').forEach(b => b.disabled = true);
 }
 
 function closeModal(cancel) {
@@ -1276,6 +1387,10 @@ async function saveModal() {
 
   const title = $('#mTitle').value.trim();
   if (chk('title') && !title) { $('#errTitle').textContent = 'Bắt buộc nhập tên công việc.'; bad = true; }
+  else if (chk('title') && title) {
+    const dup = uniqueTitleErr(t, title);
+    if (dup) { $('#errTitle').textContent = dup; bad = true; }
+  }
   const pic = $('#mPic').value || null;
   if (chk('pic') && !pic) { $('#errPic').textContent = 'Mỗi việc phải có đúng 1 đầu mối chịu trách nhiệm.'; bad = true; }
   const start = $('#mStart').value || null, due = $('#mDue').value || null;
@@ -1292,10 +1407,17 @@ async function saveModal() {
     prog = Number($('#mProg').value || 0);
     if (prog < 0 || prog > 100) { $('#errProg').textContent = 'Tiến độ phải trong khoảng 0–100.'; bad = true; }
     const ar = $('#mAct').value.trim(); act = ar === '' ? null : Number(ar);
-    dep = $('#mDep').value.split(',').map(s => s.trim()).filter(Boolean);
+    /* Lấy từ danh sách đã chọn, không đọc chữ người ta gõ: dropdown chỉ sinh ra
+       mã việc có thật nên không còn cửa gõ sai mã. Vẫn giữ hai phép kiểm dưới
+       đây phòng trường hợp việc bị người khác xoá trong lúc modal đang mở. */
+    dep = mDepSel.slice();
     if (chk('dep')) {
-      const unknown = dep.filter(d => !taskOfCode(d));
-      if (unknown.length) { $('#errDep').textContent = 'Không có mã việc: ' + unknown.join(', '); bad = true; }
+      const mat = dep.filter(d => !taskOfCode(d));
+      if (mat.length) {
+        $('#errDep').textContent = 'Có việc không còn tồn tại: ' +
+          mat.join(', ') + '. Bấm × để bỏ rồi lưu lại.';
+        bad = true;
+      }
       if (dep.includes(t.code)) { $('#errDep').textContent = 'Một việc không thể phụ thuộc vào chính nó.'; bad = true; }
     }
     block = $('#mBlock').value.trim() || null;
@@ -1710,13 +1832,18 @@ function renderAll() {
 
 function fillSelects() {
   const keep = {};                                   // giữ nguyên lựa chọn đang lọc
-  ['#fPic', '#gPic', '#kPic', '#ePic', '#fObj', '#gObj', '#fStatus'].forEach(s => { const el = $(s); if (el) keep[s] = el.value; });
+  ['#fPic', '#gPic', '#kPic', '#ePic', '#dPic', '#fObj', '#gObj', '#fStatus'].forEach(s => { const el = $(s); if (el) keep[s] = el.value; });
   const ppl = myPeople(), objs = myObjectives();
   const picOpts = `<option value="">Tất cả PIC</option><option value="_none">— chưa gán —</option>` +
     ppl.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   const objOpts = `<option value="">Tất cả nội dung kế hoạch</option><option value="_none">— chưa gắn —</option>` +
     objs.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('');
   $('#fPic').innerHTML = picOpts; $('#gPic').innerHTML = picOpts; $('#kPic').innerHTML = picOpts;
+  /* Tổng quan: nói rõ "Cả phòng" chứ không phải "Tất cả PIC" — ở màn này con số
+     mặc định là của cả phòng ban, đó mới là thứ người đọc cần hiểu. */
+  if ($('#dPic')) $('#dPic').innerHTML =
+    `<option value="">Cả phòng ban</option><option value="_none">— việc chưa gán ai —</option>` +
+    ppl.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   $('#ePic').innerHTML = `<option value="">Tất cả PIC</option>` + ppl.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   $('#fObj').innerHTML = objOpts; $('#gObj').innerHTML = objOpts;
   $('#fStatus').innerHTML = `<option value="">Tất cả trạng thái</option>` +
@@ -1826,6 +1953,7 @@ async function logout() {
   if (p) log(`Đăng xuất: ${p.name}`, 'warn');
   session = null; ME = null;
   people = []; objectives = []; tasks = []; activity = [];   // không để dữ liệu phòng nằm lại sau khi đăng xuất
+  dashPic = ''; mDepSel = [];                                // kể cả bộ lọc: id người của phòng cũ không được sống sang phiên sau
   $('#log').classList.remove('on');
   if (sb) { try { await sb.auth.signOut(); } catch (e) { log('Đăng xuất Supabase lỗi: ' + errText(e), 'err'); } }
   showLogin('Đã đăng xuất. Đăng nhập lại để tiếp tục.');
@@ -2175,6 +2303,10 @@ function wire() {
   $('#kPic').addEventListener('change', renderKanban);
   $('#ePic').addEventListener('change', () => renderEisen(computeMetrics()));
   $('#actRange').addEventListener('change', () => renderDash(computeMetrics()));
+  $('#dPic').addEventListener('change', e => {
+    dashPic = e.target.value;
+    renderDash(computeMetrics());
+  });
   $('#btnLogin').addEventListener('click', doLogin);
   $('#btnLogout').addEventListener('click', logout);
   $('#btnAddPerson').addEventListener('click', addPerson);

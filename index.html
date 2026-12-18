@@ -383,6 +383,20 @@ table.tbl tr.grp td{background:var(--brand-soft);font-weight:700;color:var(--bra
 table.tbl tr.dim td{opacity:.52}
 .warnline{font-size:11px;color:var(--amber);margin-top:2px}
 .deps{font-size:11px;color:var(--muted);margin-top:2px}
+/* Thẻ "việc phụ thuộc" trong modal. Hiện TÊN việc chứ không hiện mã — mã việc
+   lưu ở bên dưới, người dùng không phải nhớ. .gone là việc đã bị xoá: vẫn hiện
+   ra để người ta tự bấm × bỏ đi, không tự ý xoá hộ. */
+.depchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.depchips:empty{margin-top:0}
+.depchip{display:inline-flex;align-items:center;gap:5px;max-width:100%;
+  padding:3px 4px 3px 9px;border:1px solid var(--line);border-radius:999px;
+  background:var(--page);font-size:12px;line-height:1.35}
+.depchip.gone{border-color:var(--rose);color:var(--rose)}
+.depchip button{border:0;background:none;cursor:pointer;color:var(--muted);
+  font-size:15px;line-height:1;padding:0 4px;border-radius:999px}
+.depchip button:hover{background:var(--line);color:var(--fg)}
+.depchip button:disabled{cursor:not-allowed;opacity:.35}
+.depchip button:disabled:hover{background:none;color:var(--muted)}
 .blockline{font-size:11px;color:var(--rose);margin-top:2px}
 
 /* ======================================================================
@@ -760,6 +774,17 @@ table.tbl tr.dim td{opacity:.52}
     <div id="content">
       <!-- ============ 1. TỔNG QUAN — thống kê đơn giản ============ -->
       <section class="view on" id="v-dash">
+        <!-- Lọc theo PIC. Mặc định rỗng = cả phòng, y như trước khi có ô này.
+             Chỉ ảnh hưởng màn Tổng quan; các màn khác có bộ lọc riêng. -->
+        <div class="card pad" style="margin-bottom:12px;padding:10px 12px">
+          <div class="row">
+            <label class="sr-only" for="dPic">Lọc theo người phụ trách</label>
+            <select id="dPic" class="ctl"></select>
+            <span class="muted" id="dPicNote" style="font-size:12px"></span>
+            <span class="sp"></span>
+          </div>
+        </div>
+
         <div class="stats" id="stats"></div>
 
         <div class="grid g-act" style="margin-top:14px">

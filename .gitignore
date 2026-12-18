@@ -81,3 +81,7 @@ config.js.*
 #  Ket qua cua `node build.js`. Day la ban dung de deploy, sinh lai duoc tu
 #  index.html + bien moi truong, nen khong commit. Vercel tu chay build.js.
 public/
+
+# Python sinh ra khi bộ kiểm thử được import như một module
+__pycache__/
+*.pyc

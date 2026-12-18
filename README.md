@@ -42,7 +42,7 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 58 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 93 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
@@ -215,7 +215,7 @@ mọi luồng cần email — đặt lại mật khẩu, xác minh — sẽ tr�
 
 | Màn hình | Nội dung |
 |---|---|
-| Tổng quan | *chỉ theo dõi* — 4 thẻ số liệu + biểu đồ hoạt động + donut trạng thái + **Công việc thực hiện** (có PIC) + hoạt động gần đây |
+| Tổng quan | *chỉ theo dõi* — **lọc theo PIC hoặc xem cả phòng** + 4 thẻ số liệu + biểu đồ hoạt động + donut trạng thái + **Công việc thực hiện** (có PIC) + hoạt động gần đây |
 | **Bảng việc** | **màn duy nhất được sửa thông tin việc** · lọc / sắp xếp / nhóm theo PIC, nội dung kế hoạch, trạng thái · xuất CSV (đang lọc / toàn bộ) |
 | Kanban | 5 cột việc + lọc theo PIC + **kéo thẻ đổi trạng thái** (chỉ trạng thái, có hộp xác nhận) |
 | Gantt | *chỉ theo dõi* — hạn gốc (baseline), mũi tên phụ thuộc, đường găng, đường "hôm nay" |
@@ -273,11 +273,41 @@ Mọi màn còn lại (Tổng quan · Kanban · Gantt · Ưu tiên · Kế hoạ
 
 Ô **Phối hợp** (ngay dưới PIC) ghi **bộ phận hoặc người phối hợp**. Cố ý để **gõ tự do**, không phải danh sách chọn sẵn, vì bên phối hợp thường nằm ngoài phòng: phòng ban khác, nhà thầu, người ngoài công ty. Ví dụ: `P. Tài chính, P. Cung ứng` · `Đơn vị đo đạc Minh Phát (ngoài)` · `P. Nhân sự – anh Khoa`.
 
+> Ô này **không còn chữ gợi ý trong khung nhập** (theo yêu cầu 18/12/2026). Nhãn "Phối hợp" bên trái đã đủ; mấy ví dụ trên giữ ở README này. Phép thử `G13` canh để chữ gợi ý không lặng lẽ quay lại.
+
 - Trong mã là `task.coord`; trong `db/schema.sql` là cột `tasks.coordinators text` — **cố ý không phải khoá ngoại**.
 - Xuất CSV có cột `phoi_hop`, đứng ngay sau `to`.
 - Vì gõ tự do nên **không lọc, không thống kê, không đếm** theo ô này được. Nếu sau này phòng cần báo cáo "việc nào phối hợp với P. Tài chính", phải đổi sang bảng quan hệ — lúc đó nói trước.
 - Quyền sửa: **trưởng phòng / trưởng khối**. Nhân viên không sửa được, vì đây là cam kết với bộ phận khác, cùng loại với PIC và hạn. Muốn cho nhân viên sửa thì thêm `'coord'` vào mảng `EMP_FIELDS` trong `index.html` — một dòng, không phải sửa chỗ nào khác.
 - Trường `support` (mảng người hỗ trợ) của bản trước đã bỏ: nó chưa bao giờ được điền và không có giao diện nào nhập.
+
+## Trường "Phụ thuộc" — chọn theo TÊN, lưu theo MÃ
+
+Trước đây ô này là một khung chữ, phải tự gõ `T-001, T-002`. Mã việc khó nhớ, nên nay nó là **dropdown liệt kê tên các việc trong phòng**, chọn xong hiện thành thẻ có nút `×` để bỏ.
+
+**Người dùng thấy tên, database vẫn lưu mã.** `tasks.depends_on` vẫn là `text[]` chứa `'T-001'`, và Gantt lẫn đường găng vẫn dựng đồ thị theo mã. Lưu theo tên thì chỉ cần ai đó đổi tên một việc là mọi việc trỏ tới nó đứt hết liên kết — mã việc thì không bao giờ đổi.
+
+Danh sách chỉ gồm việc **cùng phòng**, bỏ chính nó, bỏ việc đã chọn rồi, bỏ việc đã xoá mềm.
+
+> **Hệ quả: tên việc phải khác nhau trong cùng một phòng.** Hai việc trùng tên thì dropdown hiện ra hai dòng y hệt, chọn dòng nào cũng không biết mình vừa chọn việc nào.
+>
+> So trùng có bỏ khoảng trắng thừa và không phân biệt HOA/thường — `"  Họp   GIAO BAN "` và `"họp giao ban"` bị coi là một.
+>
+> Giao diện chặn khi bấm Lưu (`uniqueTitleErr`), nhưng **JavaScript không phải hàng rào**: ai gọi thẳng REST API vẫn ghi trùng được. Hàng rào thật là chỉ mục unique ở Postgres — chạy [`db/patch-04-ten-viec-duy-nhat.sql`](db/patch-04-ten-viec-duy-nhat.sql). File đó có khối soi trước để xem đang trùng những gì, và không chịu dựng chỉ mục khi dữ liệu còn trùng.
+>
+> Hàm `normTitle()` trong `app.js` phải khớp đúng cách patch-04 chuẩn hoá trong SQL; lệch nhau là giao diện cho lưu mà database từ chối. Phép thử `G19` canh chỗ này.
+
+Việc bị xoá mất thì thẻ của nó **hiện đỏ kèm chữ "không còn"** chứ không tự biến mất — tự bỏ hộ là âm thầm sửa dữ liệu của người ta. Bấm `×` rồi lưu lại thì mới mất.
+
+## Lọc theo PIC trên Tổng quan
+
+Ô chọn ở đầu màn **Tổng quan**: mặc định `Cả phòng ban` (y như trước khi có ô này), chọn một người thì **toàn bộ** 4 thẻ số liệu, biểu đồ hoạt động, donut trạng thái và danh sách "Công việc thực hiện" đều tính lại cho riêng người đó. Có thêm lựa chọn `— việc chưa gán ai —`.
+
+Vì 4 thẻ số chỉ ghi "Tổng số việc", "Trễ hạn"… mà không ghi "của ai", nên khi đang lọc, màn hình hiện thêm một dòng: *"Mọi số liệu dưới đây chỉ tính \<tên\>."*
+
+> Bộ lọc này **chỉ ảnh hưởng màn Tổng quan**. `computeMetrics()` cố ý không bị đụng tới, vì nó còn nuôi đường găng ở Gantt, tồn giờ ở Bảng việc và tiến độ ở màn Kế hoạch — lọc ở đó là ba màn kia đổi theo mà không ai yêu cầu. Phép thử `H6` canh đúng chỗ này.
+
+Người đang được lọc mà biến mất (bị xoá, đổi phòng, đăng nhập tài khoản khác) thì ô tự trả về cả phòng, thay vì hiện 0 việc mà không nói vì sao.
 
 ## "Công việc thực hiện" trên Tổng quan
 
@@ -361,7 +391,7 @@ dùng `localStorage`, để không có mẩu đăng nhập nào nằm lại trê
 `trạng thái` · `tiến độ %` · `giờ thực tế` · `mô tả` · `lý do bị chặn` · `nguyên nhân trễ`.
 
 **Mười ô khoá với nhân viên:**
-`tên việc` · `PIC` · `phối hợp` · `ngày bắt đầu` · `hạn` · `ô ưu tiên` · `nội dung kế hoạch` · `loại việc` · `ước lượng giờ` · `phụ thuộc`.
+`tên việc` · `PIC` · `phối hợp` · `ngày bắt đầu` · `hạn` · `ô ưu tiên` · `kế hoạch` · `loại việc` · `ước lượng giờ` · `phụ thuộc`.
 
 > ⚠️ **Ngoại lệ dễ hiểu nhầm — lúc TẠO MỚI:** nhân viên điền được đủ biểu mẫu (vì đây là việc họ tự khai),
 > nhưng ô **PIC bị khoá cứng vào chính họ**. Lưu xong, **mở lại lần sau chỉ còn sửa được 6 ô trên** —
@@ -501,12 +531,12 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
 - **Đổi mật khẩu / quên mật khẩu / khoá sau N lần sai** — Supabase Auth có sẵn, chưa gắn vào giao diện.
 - **Xoá việc** — lược đồ dùng xoá mềm (`deleted`) nhưng giao diện chưa có nút; hiện chỉ chuyển sang *Đã huỷ*.
 - **Nhiều phòng ban trên giao diện** (chọn phòng, xem gộp theo khối). Dữ liệu, RLS và `schema.sql` đã chạy đúng theo phòng rồi; chỉ thiếu nút chuyển phòng.
-- **`depends_on` là mảng MÃ việc, không phải khoá ngoại.** Trong database nó là `text[]` chứa `'T-001'`, không ràng buộc gì tới `tasks.id`. Xoá một việc thì mấy việc phụ thuộc nó vẫn trỏ vào mã không còn. Giao diện xử lý được (tra theo mã, xem `taskOfCode()`), nhưng đây là **nợ kỹ thuật** — sửa thì phải đổi lược đồ sang bảng nối `task_deps`.
+- **`depends_on` là mảng MÃ việc, không phải khoá ngoại.** Trong database nó là `text[]` chứa `'T-001'`, không ràng buộc gì tới `tasks.id`. Xoá một việc thì mấy việc phụ thuộc nó vẫn trỏ vào mã không còn. Giao diện xử lý được (tra theo mã, xem `taskOfCode()`; thẻ của việc đã mất hiện màu đỏ kèm chữ "không còn" chứ không tự biến mất), nhưng đây là **nợ kỹ thuật** — sửa thì phải đổi lược đồ sang bảng nối `task_deps`.
 - **CFD và cycle time quá khứ** vẫn suy ra từ mốc ngày. Bảng `task_events` nay đã ghi thật (trigger `log_task_event`), nhưng chỉ số chưa đọc từ đó (GĐ 4).
 - Chưa có bình luận, tệp đính kèm, nhắc việc, giao diện điện thoại.
 - Font đang dùng font hệ thống; bản thật sẽ bundle Be Vietnam Pro.
 - Ô tìm kiếm ở sidebar chỉ lọc theo tên/mã việc, chưa có tìm kiếm toàn văn.
-- Chưa deploy. Mỗi máy hiện chạy bằng `start.cmd` + `config.js` của riêng nó.
+- Đổi tên phòng ban phải làm bằng SQL, giao diện chưa có chỗ sửa (xem `db/patch-03-doi-ten-phong.sql`).
 
 ## Lộ trình tiếp theo
 
@@ -524,7 +554,7 @@ Trạng thái GĐ 3:
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 58/58 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 93/93 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
@@ -536,6 +566,9 @@ Trạng thái GĐ 3:
 | CSP chặn script bên ngoài | ✅ xong — đã kiểm là **chặn thật**, không chỉ có header |
 | Gỡ `'unsafe-inline'` khỏi `script-src` | ✅ xong — tách mã ra [`app.js`](app.js) |
 | Đổi tên phòng sang "Phòng Quản lý & Giám sát CAQ" | ⬜ chưa — chạy [`db/patch-03-doi-ten-phong.sql`](db/patch-03-doi-ten-phong.sql) |
+| Phụ thuộc chọn theo tên thay vì gõ mã việc | ✅ xong — giao diện |
+| Tên việc duy nhất trong phòng | ⚠️ mới chặn ở giao diện — hàng rào thật cần [`db/patch-04-ten-viec-duy-nhat.sql`](db/patch-04-ten-viec-duy-nhat.sql) |
+| Lọc theo PIC trên Tổng quan | ✅ xong |
 
 > **(†)** Hai dòng này đánh dấu xong theo **báo cáo của người dùng**, không phải do tôi kiểm. Cả
 > hai đều nằm ngoài tầm kiểm chứng từ bên ngoài: Site URL không có endpoint công khai nào đọc
@@ -544,7 +577,8 @@ Trạng thái GĐ 3:
 Việc kế tiếp, theo đúng thứ tự:
 
 1. **Chạy [`db/patch-03-doi-ten-phong.sql`](db/patch-03-doi-ten-phong.sql)** để đổi tên phòng trên database đang chạy. `db/schema.sql` đã sửa sẵn tên mới nhưng dòng insert ở đó là `on conflict do nothing`, nên chạy lại schema **không** đổi tên hàng đã có — chỉ có tác dụng với database cài mới.
-2. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật. Hiện mỗi tài khoản mới phải làm **hai bước tay**: tạo user trong Dashboard, rồi chèn một dòng vào `public.people`. Quên bước hai thì người đó đăng nhập được mà không thấy gì.
-3. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối". **Chừng nào chưa có, đừng đọc "ĐẠT" của khối 7 thành "đã phủ hết".**
-4. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết thêm quyền đọc tên phòng/khối. Không còn gấp sau khi đã tắt tự đăng ký, nhưng vẫn nên làm.
-5. Gói **Hobby** của Vercel, theo điều khoản, dành cho dự án cá nhân/phi thương mại — đây là công cụ nội bộ của công ty. Đây là việc của bạn quyết, không phải việc kỹ thuật.
+2. **Chạy [`db/patch-04-ten-viec-duy-nhat.sql`](db/patch-04-ten-viec-duy-nhat.sql)** để Postgres thật sự chặn việc trùng tên. Chưa chạy thì mới chỉ có JavaScript chặn, mà JavaScript không phải hàng rào. Chạy khối 1 trước để xem dữ liệu hiện có đang trùng những gì.
+3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật. Hiện mỗi tài khoản mới phải làm **hai bước tay**: tạo user trong Dashboard, rồi chèn một dòng vào `public.people`. Quên bước hai thì người đó đăng nhập được mà không thấy gì.
+4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối". **Chừng nào chưa có, đừng đọc "ĐẠT" của khối 7 thành "đã phủ hết".**
+5. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết thêm quyền đọc tên phòng/khối. Không còn gấp sau khi đã tắt tự đăng ký, nhưng vẫn nên làm.
+6. Gói **Hobby** của Vercel, theo điều khoản, dành cho dự án cá nhân/phi thương mại — đây là công cụ nội bộ của công ty. Đây là việc của bạn quyết, không phải việc kỹ thuật.

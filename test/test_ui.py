@@ -7,6 +7,7 @@ vao trang roi goi thang cac ham vua sua.
 """
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -330,6 +331,158 @@ def run(browser, cfg):
 
     real = [e for e in errs if "favicon" not in e]
     check("F3 khong co promise vo nao", not real, real)
+
+    # ============ G. CARD CONG VIEC: phu thuoc chon theo TEN ============
+    print("\nG. Card cong viec — phu thuoc chon theo ten, ten viec phai duy nhat")
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi'))")
+    #  Mo card cua T-002. Trong du lieu gia T-002 dang phu thuoc T-001.
+    page.evaluate("openModal(taskOfCode('T-002').id, false); mDetail = true;"
+                  "$('#mDetailBox').style.display = '';")
+    check("G1 o go ma viec cu da bi bo han", page.evaluate("!document.querySelector('#mDep')"))
+    check("G2 co dropdown chon viec", page.evaluate("!!document.querySelector('#mDepAdd')"))
+
+    opt = page.evaluate("""() => [...document.querySelectorAll('#mDepAdd option')]
+          .filter(o => o.value).map(o => ({ v: o.value, t: o.textContent.trim() }))""")
+    #  Day la trong tam cua yeu cau: nguoi dung DOC thay ten, nhung cai luu xuong
+    #  database van la MA viec. Doi hai dieu nay cung luc.
+    check("G3 dropdown hien TEN viec, khong hien ma",
+          all(o["t"].startswith("Viec T-") for o in opt) and all("T-" == o["v"][:2] for o in opt), opt)
+    check("G4 gia tri gui di van la MA viec",
+          all(re.match(r"^T-\d{3}$", o["v"]) for o in opt), opt)
+    ma = [o["v"] for o in opt]
+    check("G5 khong tu chon chinh minh", "T-002" not in ma, ma)
+    check("G6 viec da chon roi thi khong hien lai trong dropdown", "T-001" not in ma, ma)
+    check("G7 viec da xoa mem khong lot vao danh sach", "T-006" not in ma, ma)
+
+    chip = page.evaluate("""() => [...document.querySelectorAll('#mDepChips .depchip')]
+          .map(c => c.textContent.replace('×','').trim())""")
+    check("G8 the da chon hien TEN cua viec, khong hien ma",
+          chip == ["Viec T-001"], chip)
+
+    #  Them mot phu thuoc qua dung duong nguoi dung di: doi gia tri select roi
+    #  ban su kien 'change'. Goi thang ham noi bo thi khong chung minh duoc gi.
+    page.evaluate("""() => { const s = document.querySelector('#mDepAdd');
+        s.value = 'T-003'; s.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    check("G9 chon them mot viec -> vao danh sach, luu bang ma",
+          page.evaluate("JSON.stringify(mDepSel)") == '["T-001","T-003"]',
+          page.evaluate("JSON.stringify(mDepSel)"))
+    chip2 = page.evaluate("""() => [...document.querySelectorAll('#mDepChips .depchip')]
+          .map(c => c.textContent.replace('×','').trim())""")
+    check("G10 the moi cung hien ten", chip2 == ["Viec T-001", "Viec T-003"], chip2)
+
+    page.evaluate("""() => document.querySelector('#mDepChips button[data-depdel="T-001"]').click()""")
+    check("G11 bam × thi bo dung cai do",
+          page.evaluate("JSON.stringify(mDepSel)") == '["T-003"]',
+          page.evaluate("JSON.stringify(mDepSel)"))
+
+    check("G12 nhan doi thanh 'Ke hoach', khong con 'Noi dung ke hoach'",
+          page.evaluate("""() => { const p = [...document.querySelectorAll('#mBody .prop .pl')]
+                .map(e => e.textContent.trim());
+              return p.includes('Kế hoạch') && !p.some(x => x.includes('Nội dung kế hoạch')); }"""),
+          page.evaluate("""() => [...document.querySelectorAll('#mBody .prop .pl')].map(e => e.textContent.trim())"""))
+    check("G13 o Phoi hop khong con chu thich",
+          page.evaluate("document.querySelector('#mCoord').getAttribute('placeholder')") in (None, ""),
+          page.evaluate("document.querySelector('#mCoord').getAttribute('placeholder')"))
+
+    #  Ten viec phai duy nhat — day la dieu kien de chon theo ten co nghia.
+    check("G14 trung ten y het -> bao loi",
+          bool(page.evaluate("uniqueTitleErr(taskOfCode('T-002'), 'Viec T-001')")))
+    check("G15 trung ten khac HOA/thuong va thua khoang trang -> van bao loi",
+          bool(page.evaluate("uniqueTitleErr(taskOfCode('T-002'), '  VIEC   t-001 ')")),
+          page.evaluate("uniqueTitleErr(taskOfCode('T-002'), '  VIEC   t-001 ')"))
+    check("G16 ten khac thi khong bao loi",
+          page.evaluate("uniqueTitleErr(taskOfCode('T-002'), 'Mot cai ten chua ai dung')") == "")
+    check("G17 chinh no giu nguyen ten cua no thi khong bao trung",
+          page.evaluate("uniqueTitleErr(taskOfCode('T-002'), taskOfCode('T-002').title)") == "")
+    check("G18 viec da xoa mem khong chiem cho ten",
+          page.evaluate("uniqueTitleErr(taskOfCode('T-002'), taskOfCode('T-006').title)") == "",
+          page.evaluate("uniqueTitleErr(taskOfCode('T-002'), taskOfCode('T-006').title)"))
+    #  normTitle phai khop dung cach patch-04 chuan hoa trong SQL, neu khong giao
+    #  dien cho luu ma database tu choi (hoac nguoc lai).
+    check("G19 normTitle chuan hoa dung kieu SQL se lam",
+          page.evaluate("normTitle('  Viec   A  ')") == "viec a",
+          page.evaluate("normTitle('  Viec   A  ')"))
+    page.evaluate("closeModal(true)")
+
+    #  O phu thuoc co HAI phan: dropdown de them va cac nut × de bo. Khoa moi
+    #  dropdown la van bo duoc phu thuoc -- khoa nua voi con te hon khong khoa,
+    #  vi nhin thi tuong da chan.
+    page.evaluate("openModal(taskOfCode('T-002').id, true)")      # true = chi xem
+    check("G20 chi xem: dropdown bi khoa",
+          page.evaluate("document.querySelector('#mDepAdd').disabled") is True)
+    check("G20b chi xem: ca nut × cung bi khoa",
+          page.evaluate("""() => [...document.querySelectorAll('#mDepChips button')]
+                .every(b => b.disabled)"""))
+    #  Va khoa phai GIU khi ve lai, khong chi dung o lan ve dau tien.
+    page.evaluate("renderDepPicker(taskOfCode('T-002'))")
+    check("G20c ve lai van con khoa, khong tu mo ra",
+          page.evaluate("document.querySelector('#mDepAdd').disabled") is True and
+          page.evaluate("""() => [...document.querySelectorAll('#mDepChips button')]
+                .every(b => b.disabled)"""))
+    page.evaluate("closeModal(true)")
+
+    #  Nhan vien la PIC: sua duoc tien do nhung KHONG sua duoc phu thuoc.
+    page.evaluate("enterApp(people.find(p => p.perm === 'nhan_vien'))")
+    page.evaluate("setView('table'); openModal(taskOfCode('T-002').id)")
+    check("G21 nhan vien khong sua duoc phu thuoc",
+          page.evaluate("document.querySelector('#mDepAdd').disabled") is True and
+          page.evaluate("""() => [...document.querySelectorAll('#mDepChips button')]
+                .every(b => b.disabled)"""),
+          page.evaluate("document.querySelector('#mDepAdd').disabled"))
+    check("G21b nhung van sua duoc tien do",
+          page.evaluate("document.querySelector('#mProg').disabled") is False)
+    page.evaluate("closeModal(true)")
+
+    # ============ H. TONG QUAN: loc theo PIC ============
+    print("\nH. Tong quan — loc theo tung PIC ben canh ca phong")
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi')); setView('dash')")
+    check("H1 co o loc PIC, mac dinh la ca phong",
+          page.evaluate("document.querySelector('#dPic').value") == "" and
+          page.evaluate("""() => document.querySelector('#dPic').options[0].textContent"""
+                        ).strip().startswith("Cả phòng"),
+          page.evaluate("""() => document.querySelector('#dPic').options[0].textContent"""))
+    ca_phong = page.evaluate("document.querySelector('#stats').textContent")
+    tong_phong = page.evaluate("snapshot(TODAY).total")
+    check("H2 mac dinh dem ca phong", tong_phong == 5, tong_phong)
+
+    nv = page.evaluate("people.find(p => p.perm === 'nhan_vien').id")
+    page.evaluate("""(id) => { const s = document.querySelector('#dPic');
+        s.value = id; s.dispatchEvent(new Event('change', { bubbles: true })); }""", nv)
+    check("H3 loc theo 1 PIC thi chi dem viec cua nguoi do",
+          page.evaluate("snapshot(TODAY).total") == 3, page.evaluate("snapshot(TODAY).total"))
+    check("H4 man hinh noi ro so lieu dang tinh cho ai",
+          "Tran Thi Nhan Vien" in page.inner_text("#dPicNote"), page.inner_text("#dPicNote"))
+    check("H5 bang so lieu thuc su doi, khong chi doi chu",
+          page.evaluate("document.querySelector('#stats').textContent") != ca_phong)
+    #  Day moi la phep thu quan trong nhat cua khoi nay: loc o Tong quan KHONG
+    #  duoc an sang man khac. computeMetrics() con nuoi duong gang o Gantt, ton
+    #  gio o Bang viec va tien do o man Ke hoach.
+    check("H6 loc o Tong quan KHONG lan sang cac man khac",
+          page.evaluate("computeMetrics().live.length") == 5,
+          page.evaluate("computeMetrics().live.length"))
+
+    page.evaluate("""() => { const s = document.querySelector('#dPic');
+        s.value = '_none'; s.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    check("H7 '_none' dem dung so viec chua gan ai",
+          page.evaluate("snapshot(TODAY).total") == 0, page.evaluate("snapshot(TODAY).total"))
+    page.evaluate("""() => { const t = taskOfCode('T-005'); t.pic = null; renderDash(computeMetrics()); }""")
+    check("H7b gan 1 viec thanh chua co PIC -> '_none' dem duoc 1",
+          page.evaluate("snapshot(TODAY).total") == 1, page.evaluate("snapshot(TODAY).total"))
+
+    #  Nguoi dang duoc loc bien mat (bi xoa, doi phong, dang nhap tai khoan khac):
+    #  phai tu tra ve ca phong, khong duoc hien 0 viec ma khong noi vi sao.
+    page.evaluate("""(id) => { const s = document.querySelector('#dPic');
+        s.value = id; s.dispatchEvent(new Event('change', { bubbles: true }));
+        people = people.filter(p => p.id !== id);
+        renderDash(computeMetrics()); }""", nv)
+    check("H8 PIC dang loc bien mat -> tu tra ve ca phong",
+          page.evaluate("dashPic") == "" and page.evaluate("document.querySelector('#dPic').value") == "",
+          page.evaluate("dashPic"))
+    check("H8b va dong chu giai thich cung bien mat theo",
+          page.inner_text("#dPicNote").strip() == "", page.inner_text("#dPicNote"))
+
+    real = [e for e in errs if "favicon" not in e]
+    check("G/H khong sinh loi Console nao", not real, real)
     page.close()
 
 
