@@ -11,7 +11,16 @@
 --    Supabase Dashboard → SQL Editor. Chạy TỪNG KHỐI một (mỗi khối là một
 --    begin; … rollback;), không dán cả file rồi Run một phát: SQL Editor gộp
 --    nhiều giao dịch lại thì "set local" của khối này rò sang khối kia.
---    Khối nào in NOTICE 'PASS …' là đạt. Khối nào ném exception 'FAIL …' là hỏng.
+--  ĐỌC KẾT QUẢ THẾ NÀO
+--    Chạy từng khối, rồi nhìn vào ô kết quả:
+--      · "Success. No rows returned"  →  ĐẠT. Mọi phép thử trong khối đều qua.
+--      · Một câu lỗi đỏ bắt đầu bằng "FAIL/…"  →  HỎNG, và mã sau FAIL/ chỉ đúng
+--        phép thử nào hỏng (ví dụ FAIL/4b = nhân viên lùi được done_date).
+--      · Một câu lỗi KHÔNG bắt đầu bằng FAIL/  →  lỗi SQL của chính file test,
+--        không phải lỗ hổng phân quyền. Báo lại để sửa file.
+--    Các dòng NOTICE 'PASS/…' chỉ là thông tin thêm; SQL Editor có khi không hiện
+--    chúng, nên ĐỪNG lấy "không thấy chữ PASS" làm dấu hiệu hỏng. Dấu hiệu hỏng
+--    duy nhất là câu lỗi.
 --
 --  VÌ SAO PHẢI CÓ begin/rollback — ĐỌC TRƯỚC KHI SỬA FILE NÀY
 --    "set local" và set_config(..., true) chỉ sống trong một giao dịch. Gõ ngoài

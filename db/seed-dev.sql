@@ -181,3 +181,21 @@ begin
   end if;
   raise notice 'E/ĐẠT: nhật ký tự ghi. Xong — chạy tiếp db/rls-tests.sql, bắt đầu từ KHỐI 0.';
 end $$;
+
+
+-- =============================================================================
+--  F. BẢNG TÓM TẮT — câu lệnh cuối cùng, CỐ Ý trả về dòng
+--     SQL Editor không phải lúc nào cũng hiện NOTICE. Nếu chỉ dựa vào NOTICE thì
+--     bạn lại thấy "Success. No rows returned" y như lần áp schema và không biết
+--     có thật sự chạy không. Bảng dưới đây thì chắc chắn hiện.
+-- =============================================================================
+select
+  (select count(*) from public.people     where dept_id = 'd1')            as nhan_su,
+  (select count(*) from public.objectives where dept_id = 'd1')            as noi_dung_ke_hoach,
+  (select count(*) from public.tasks      where dept_id = 'd1')            as viec,
+  (select count(*) from public.task_events)                                as dong_nhat_ky,
+  (select count(*) from public.people     where user_id is not null)       as da_cap_tai_khoan,
+  (select count(*) from pg_policies       where schemaname = 'public')     as so_policy,
+  (select baseline_due_date from public.tasks where dept_id='d1' and code='T-002') as t002_han_goc,
+  (select due_date          from public.tasks where dept_id='d1' and code='T-002') as t002_han_hien_tai,
+  (select due_changes       from public.tasks where dept_id='d1' and code='T-002') as t002_so_lan_doi_han;
