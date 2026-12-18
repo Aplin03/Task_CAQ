@@ -123,7 +123,7 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 
 do $$
-declare t uuid; n int;
+declare t uuid; n int; p_before int; p_after int;
 begin
   select id into t from public.tasks
    where pic_id = public.my_person() and not deleted and status <> 'done' limit 1;
@@ -131,13 +131,24 @@ begin
     raise exception 'FAIL/2a: nhân viên này không có việc nào đang mở để thử. Tạo một việc rồi chạy lại.';
   end if;
 
-  update public.tasks set progress = 42, actual_hours = 3.5, description = 'thử RLS'
+  -- Giá trị suy ra từ giá trị cũ, và ĐỌC LẠI để xác nhận đã ghi thật.
+  -- row_count = 1 chưa đủ: update đặt lại đúng giá trị cũ cũng trả về 1.
+  select progress into p_before from public.tasks where id = t;
+  update public.tasks
+     set progress = (coalesce(progress, 0) + 7) % 101,
+         actual_hours = coalesce(actual_hours, 0) + 1.5,
+         description = 'thử RLS ' || clock_timestamp()
    where id = t;
   get diagnostics n = row_count;
   if n <> 1 then
     raise exception 'FAIL/2b: sửa 6 ô trên việc của chính mình mà không ăn (row_count = %).', n;
   end if;
-  raise notice 'PASS/2: nhân viên sửa được tiến độ / giờ thực tế / mô tả.';
+
+  select progress into p_after from public.tasks where id = t;
+  if p_after is not distinct from p_before then
+    raise exception 'FAIL/2c: update báo 1 dòng nhưng tiến độ vẫn là % — không ghi được thật.', p_before;
+  end if;
+  raise notice 'PASS/2: nhân viên sửa được tiến độ (% → %) / giờ thực tế / mô tả.', p_before, p_after;
 end $$;
 
 rollback;
@@ -159,6 +170,7 @@ declare
                        'work_type', 'coordinators', 'code', 'deleted'];
   c text;
   ok int := 0;
+  n  int;
 begin
   select id into t from public.tasks
    where pic_id = public.my_person() and not deleted limit 1;
@@ -166,20 +178,33 @@ begin
 
   foreach c in array cols loop
     begin
+      -- ⚠ Giá trị mới phải SUY RA TỪ GIÁ TRỊ CŨ để chắc chắn khác nó.
+      --   Bản trước đặt cứng due_date = current_date + 7, trùng đúng hạn mà
+      --   seed-dev.sql đã gán cho T-001. Đặt lại đúng giá trị đang có thì
+      --   "new is distinct from old" là false, trigger không có gì để chặn,
+      --   update đi qua một cách vô nghĩa, và phép thử báo thủng oan.
+      --   Đây là lỗi của bài test, không phải lỗ hổng — nhưng nó làm mất cả
+      --   buổi để truy, nên đừng quay lại kiểu đặt giá trị cứng.
       case c
-        when 'title'          then update public.tasks set title = 'đổi trộm'        where id = t;
-        when 'due_date'       then update public.tasks set due_date = current_date+7 where id = t;
-        when 'start_date'     then update public.tasks set start_date = current_date where id = t;
-        when 'estimate_hours' then update public.tasks set estimate_hours = 99       where id = t;
-        when 'work_type'      then update public.tasks set work_type = 'adhoc'       where id = t;
-        when 'coordinators'   then update public.tasks set coordinators = 'ai đó'    where id = t;
-        when 'code'           then update public.tasks set code = 'T-999'            where id = t;
-        when 'deleted'        then update public.tasks set deleted = true            where id = t;
+        when 'title'          then update public.tasks set title = title || ' (đổi trộm)'                   where id = t;
+        when 'due_date'       then update public.tasks set due_date = coalesce(due_date, current_date) + 99 where id = t;
+        when 'start_date'     then update public.tasks set start_date = coalesce(start_date, current_date) - 99 where id = t;
+        when 'estimate_hours' then update public.tasks set estimate_hours = coalesce(estimate_hours, 0) + 99 where id = t;
+        when 'work_type'      then update public.tasks set work_type =
+                                     case when work_type = 'adhoc' then 'routine' else 'adhoc' end          where id = t;
+        when 'coordinators'   then update public.tasks set coordinators = coalesce(coordinators, '') || 'x'  where id = t;
+        when 'code'           then update public.tasks set code = code || '-x'                               where id = t;
+        when 'deleted'        then update public.tasks set deleted = not deleted                             where id = t;
       end case;
-      raise exception 'FAIL/3-%: nhân viên sửa được cột khoá ''%''.', c, c;
+      get diagnostics n = row_count;
+      if n = 0 then
+        ok := ok + 1;            -- RLS chặn ngay ở tầng hàng: cũng là chặn
+      else
+        raise exception 'FAIL/3-%: nhân viên sửa được cột khoá ''%'' (% dòng).', c, c, n;
+      end if;
     exception when others then
       if sqlerrm like 'FAIL/%' then raise; end if;
-      ok := ok + 1;
+      ok := ok + 1;              -- trigger guard_employee_fields ném lỗi: đúng ý đồ
     end;
   end loop;
 
@@ -298,7 +323,7 @@ begin
   if t is null then raise exception 'FAIL/6b: không có việc nào đã chốt hạn gốc để thử.'; end if;
 
   begin
-    update public.tasks set baseline_due_date = current_date + 90 where id = t;
+    update public.tasks set baseline_due_date = coalesce(baseline_due_date, current_date) + 99 where id = t;
     raise exception 'FAIL/6c: SỬA ĐƯỢC baseline_due_date — luật số 1 của dự án bị thủng.';
   exception when others then
     if sqlerrm like 'FAIL/%' then raise; end if;
