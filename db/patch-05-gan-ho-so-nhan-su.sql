@@ -101,9 +101,13 @@ declare
   dung_cho   uuid;
   so_dong    int;
 begin
-  if EMAIL = 'ho.ten@cong-ty.vn'
-     or PEOPLE_ID = '00000000-0000-0000-0000-000000000000'::uuid then
-    raise exception 'CHUA DIEN CAU HINH: sửa 2 dòng constant ở đầu khối 2 rồi chạy lại.';
+  --  Nói rõ THIẾU DÒNG NÀO. Báo chung chung "chưa điền cấu hình" thì người ta
+  --  phải tự dò xem mình sót cái gì — mà lúc đó họ đã điền một dòng rồi.
+  if EMAIL = 'ho.ten@cong-ty.vn' then
+    raise exception 'CHUA DIEN dòng EMAIL (dòng đầu trong khối declare). Thay ho.ten@cong-ty.vn bằng email thật đã tạo bên Authentication.';
+  end if;
+  if PEOPLE_ID = '00000000-0000-0000-0000-000000000000'::uuid then
+    raise exception 'CHUA DIEN dòng PEOPLE_ID. Chạy câu 1b ở KHỐI 1 trước, chép cột people_id_chep_cho_khoi_2 của đúng người cần nối, dán vào đây.';
   end if;
 
   --  lower() vì app hạ chữ thường trước khi gửi email đi đăng nhập.
