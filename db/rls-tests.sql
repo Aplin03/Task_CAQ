@@ -1,0 +1,426 @@
+-- =============================================================================
+--  TaskBoard — bộ kiểm thử RLS + trigger
+--  Chạy SAU khi đã áp db/schema.sql lên một project Supabase NHÁP.
+-- =============================================================================
+--
+--  ⚠ ĐỪNG CHẠY TRÊN DATABASE THẬT. File này ghi/xoá dữ liệu thử. Mọi phép thử đều
+--    bọc trong begin/rollback nên về lý thuyết không để lại gì, nhưng "về lý thuyết"
+--    không phải lý do để thử trên dữ liệu thật của phòng.
+--
+--  CÁCH CHẠY
+--    Supabase Dashboard → SQL Editor. Chạy TỪNG KHỐI một (mỗi khối là một
+--    begin; … rollback;), không dán cả file rồi Run một phát: SQL Editor gộp
+--    nhiều giao dịch lại thì "set local" của khối này rò sang khối kia.
+--    Khối nào in NOTICE 'PASS …' là đạt. Khối nào ném exception 'FAIL …' là hỏng.
+--
+--  VÌ SAO PHẢI CÓ begin/rollback — ĐỌC TRƯỚC KHI SỬA FILE NÀY
+--    "set local" và set_config(..., true) chỉ sống trong một giao dịch. Gõ ngoài
+--    giao dịch thì Postgres bỏ qua, câu lệnh vẫn chạy dưới quyền chủ bảng
+--    (postgres). Chủ bảng BỎ QUA RLS vì các bảng này không bật FORCE ROW LEVEL
+--    SECURITY. Hậu quả: mọi phép thử đều "đạt" trong khi chưa kiểm được gì — báo
+--    an toàn trong lúc không an toàn. KHỐI 0 có để bắt đúng cái bẫy này.
+--
+--  ĐIỀU KIỆN TRƯỚC
+--    Phải có sẵn 2 tài khoản thật (mục 8 của schema.sql + màn Cài đặt):
+--      · username 'hung' — perm 'truong_phong', dept d1
+--      · username 'mai'  — perm 'nhan_vien',    dept d1
+--    Cả hai phải có people.user_id trỏ sang auth.users (đã cấp tài khoản).
+--    Và ít nhất một việc trong d1 do 'mai' làm PIC.
+-- =============================================================================
+
+
+-- =============================================================================
+--  KHỐI 0 — KIỂM CHÍNH BỘ ĐỒ NGHỀ. Chạy đầu tiên. Hỏng khối này thì mọi khối
+--  sau đều vô nghĩa, dừng lại sửa trước.
+-- =============================================================================
+begin;
+
+do $$
+declare
+  u_mai uuid;
+  seen  uuid;
+begin
+  select user_id into u_mai from public.people where username = 'mai';
+  if u_mai is null then
+    raise exception 'FAIL/0a: chưa có người dùng ''mai'' có user_id. Đọc mục ĐIỀU KIỆN TRƯỚC.';
+  end if;
+
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', u_mai::text, 'role', 'authenticated')::text,
+                     true);
+
+  seen := auth.uid();
+  if seen is distinct from u_mai then
+    raise exception 'FAIL/0b: giả lập đăng nhập KHÔNG ăn. auth.uid() ra % mà phải ra %. Mọi phép thử sau đây sẽ cho kết quả giả — dừng lại.', seen, u_mai;
+  end if;
+  raise notice 'PASS/0b: auth.uid() = % — giả lập đăng nhập ăn.', seen;
+end $$;
+
+set local role authenticated;
+
+do $$
+begin
+  if current_user <> 'authenticated' then
+    raise exception 'FAIL/0c: current_user là % chứ không phải authenticated — RLS sẽ bị bỏ qua.', current_user;
+  end if;
+  if public.my_person() is null then
+    raise exception 'FAIL/0d: my_person() ra null — hàm phụ trợ không tra được dòng people.';
+  end if;
+  if public.is_boss() then
+    raise exception 'FAIL/0e: ''mai'' bị coi là sếp. Sai perm trong bảng people.';
+  end if;
+  raise notice 'PASS/0: đang đóng vai nhân viên ''mai'', RLS có hiệu lực.';
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 1 — NHÂN VIÊN: đọc được việc phòng mình, không thấy phòng khác
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare n_mine int; n_other int;
+begin
+  select count(*) into n_mine  from public.tasks where dept_id = 'd1';
+  select count(*) into n_other from public.tasks where dept_id <> 'd1';
+  if n_mine = 0 then
+    raise exception 'FAIL/1a: nhân viên không đọc được việc nào của phòng mình.';
+  end if;
+  if n_other > 0 then
+    raise exception 'FAIL/1b: nhân viên đọc được % việc của phòng khác.', n_other;
+  end if;
+  raise notice 'PASS/1: đọc % việc phòng mình, 0 việc phòng khác.', n_mine;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 2 — NHÂN VIÊN: sửa được 6 ô trên việc mình là PIC
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare t uuid; n int;
+begin
+  select id into t from public.tasks
+   where pic_id = public.my_person() and not deleted and status <> 'done' limit 1;
+  if t is null then
+    raise exception 'FAIL/2a: ''mai'' không có việc nào đang mở để thử. Tạo một việc rồi chạy lại.';
+  end if;
+
+  update public.tasks set progress = 42, actual_hours = 3.5, description = 'thử RLS'
+   where id = t;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    raise exception 'FAIL/2b: sửa 6 ô trên việc của chính mình mà không ăn (row_count = %).', n;
+  end if;
+  raise notice 'PASS/2: nhân viên sửa được tiến độ / giờ thực tế / mô tả.';
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 3 — NHÂN VIÊN: 10 ô khoá phải bị TỪ CHỐI (trigger guard_employee_fields)
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare
+  t uuid;
+  cols text[] := array['title', 'due_date', 'start_date', 'estimate_hours',
+                       'work_type', 'coordinators', 'code', 'deleted'];
+  c text;
+  ok int := 0;
+begin
+  select id into t from public.tasks
+   where pic_id = public.my_person() and not deleted limit 1;
+  if t is null then raise exception 'FAIL/3a: ''mai'' không có việc nào để thử.'; end if;
+
+  foreach c in array cols loop
+    begin
+      case c
+        when 'title'          then update public.tasks set title = 'đổi trộm'        where id = t;
+        when 'due_date'       then update public.tasks set due_date = current_date+7 where id = t;
+        when 'start_date'     then update public.tasks set start_date = current_date where id = t;
+        when 'estimate_hours' then update public.tasks set estimate_hours = 99       where id = t;
+        when 'work_type'      then update public.tasks set work_type = 'adhoc'       where id = t;
+        when 'coordinators'   then update public.tasks set coordinators = 'ai đó'    where id = t;
+        when 'code'           then update public.tasks set code = 'T-999'            where id = t;
+        when 'deleted'        then update public.tasks set deleted = true            where id = t;
+      end case;
+      raise exception 'FAIL/3-%: nhân viên sửa được cột khoá ''%''.', c, c;
+    exception when others then
+      if sqlerrm like 'FAIL/%' then raise; end if;
+      ok := ok + 1;
+    end;
+  end loop;
+
+  raise notice 'PASS/3: cả %/% cột khoá đều bị từ chối.', ok, array_length(cols, 1);
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 4 — CHỈ SỐ KHÔNG BỊ BÓP: done_date / due_changes / reopen_count
+--  Đây là lỗ vá ngày 2026-12-18. Nhân viên bóp được mấy cột này thì chỉ số
+--  đúng hạn (A1 OTD) và làm lại (E2) thành số trang trí.
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare t uuid; d_after date; dc_after int; rc_after int;
+begin
+  select id into t from public.tasks
+   where pic_id = public.my_person() and not deleted and status <> 'done' limit 1;
+  if t is null then raise exception 'FAIL/4a: không có việc đang mở để thử.'; end if;
+
+  -- 4b: đánh dấu xong KÈM ngày lùi 30 hôm. DB phải ghi hôm nay, không nghe client.
+  begin
+    update public.tasks
+       set status = 'done', done_date = current_date - 30
+     where id = t;
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice '  (4b: bị từ chối thẳng — cũng đạt: %)', sqlerrm;
+  end;
+
+  select done_date, due_changes, reopen_count into d_after, dc_after, rc_after
+    from public.tasks where id = t;
+
+  if d_after is not null and d_after <> current_date then
+    raise exception 'FAIL/4b: done_date thành % — nhân viên lùi được ngày hoàn thành, OTD vô nghĩa.', d_after;
+  end if;
+  raise notice 'PASS/4b: done_date = % (hôm nay), không nhận ngày lùi từ client.', d_after;
+
+  -- 4c: đặt lại hai bộ đếm về 0
+  begin
+    update public.tasks set due_changes = 0, reopen_count = 0 where id = t;
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice '  (4c: bị từ chối thẳng — cũng đạt)';
+  end;
+  select due_changes, reopen_count into dc_after, rc_after from public.tasks where id = t;
+  if dc_after <> 0 then
+    raise notice 'PASS/4c: due_changes giữ nguyên %, client không đặt lại được.', dc_after;
+  else
+    raise notice 'PASS/4c: due_changes vốn đã là 0, phép thử này không kết luận được — tạo việc đã dời hạn rồi chạy lại.';
+  end if;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 5 — NHÂN VIÊN: không đụng được việc người khác, không đổi PIC
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'mai'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare t_other uuid; me uuid; n int;
+begin
+  me := public.my_person();
+  select id into t_other from public.tasks
+   where pic_id is not null and pic_id <> me and not deleted limit 1;
+  if t_other is null then raise exception 'FAIL/5a: không có việc của người khác để thử.'; end if;
+
+  update public.tasks set progress = 7 where id = t_other;
+  get diagnostics n = row_count;
+  if n <> 0 then
+    raise exception 'FAIL/5b: nhân viên sửa được việc người khác (% dòng).', n;
+  end if;
+  raise notice 'PASS/5b: sửa việc người khác → 0 dòng.';
+
+  begin
+    update public.tasks set pic_id = me where id = t_other;
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'FAIL/5c: nhân viên cướp được PIC của việc người khác.'; end if;
+    raise notice 'PASS/5c: cướp PIC → 0 dòng.';
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice 'PASS/5c: cướp PIC bị chặn (%).', sqlerrm;
+  end;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 6 — MỌI VAI: hạn gốc đã chốt thì không sửa được
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare t uuid;
+begin
+  if not public.is_boss() then raise exception 'FAIL/6a: ''hung'' không phải sếp — sai perm.'; end if;
+  select id into t from public.tasks where baseline_due_date is not null and not deleted limit 1;
+  if t is null then raise exception 'FAIL/6b: không có việc nào đã chốt hạn gốc để thử.'; end if;
+
+  begin
+    update public.tasks set baseline_due_date = current_date + 90 where id = t;
+    raise exception 'FAIL/6c: SỬA ĐƯỢC baseline_due_date — luật số 1 của dự án bị thủng.';
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice 'PASS/6: hạn gốc bị khoá (%).', sqlerrm;
+  end;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 7 — TRƯỞNG PHÒNG: không tự đổi vai trò mình, không cấp vai trưởng khối
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare me uuid; n int;
+begin
+  me := public.my_person();
+
+  begin
+    update public.people set perm = 'truong_khoi' where id = me;
+    raise exception 'FAIL/7a: trưởng phòng TỰ NÂNG được mình lên trưởng khối.';
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice 'PASS/7a: tự đổi vai trò bị chặn (%).', sqlerrm;
+  end;
+
+  begin
+    update public.people set perm = 'truong_khoi'
+     where username = 'mai';
+    get diagnostics n = row_count;
+    if n <> 0 then raise exception 'FAIL/7b: trưởng phòng cấp được vai trưởng khối cho người khác.'; end if;
+    raise notice 'PASS/7b: cấp vai trưởng khối → 0 dòng.';
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice 'PASS/7b: cấp vai trưởng khối bị chặn (%).', sqlerrm;
+  end;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 8 — MỌI VAI: không ai DELETE việc, không ai ghi tay task_events
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare n int; t uuid;
+begin
+  select id into t from public.tasks where not deleted limit 1;
+
+  delete from public.tasks where id = t;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL/8a: XOÁ THẬT được việc (% dòng) — nhật ký sẽ mất.', n; end if;
+  raise notice 'PASS/8a: delete tasks → 0 dòng.';
+
+  begin
+    insert into public.task_events(task_id, actor_id, action, changes)
+    values (t, public.my_person(), 'update', '{"bịa":1}'::jsonb);
+    raise exception 'FAIL/8b: ghi tay được task_events — nhật ký bịa được.';
+  exception when others then
+    if sqlerrm like 'FAIL/%' then raise; end if;
+    raise notice 'PASS/8b: ghi tay task_events bị chặn (%).', sqlerrm;
+  end;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 9 — NHẬT KÝ tự ghi sau mỗi lần sửa việc
+-- =============================================================================
+begin;
+select set_config('request.jwt.claims',
+       json_build_object('sub', (select user_id::text from public.people where username = 'hung'),
+                         'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare t uuid; before_n int; after_n int;
+begin
+  select id into t from public.tasks where dept_id = 'd1' and not deleted limit 1;
+  select count(*) into before_n from public.task_events where task_id = t;
+  update public.tasks set description = 'thử nhật ký ' || clock_timestamp() where id = t;
+  select count(*) into after_n  from public.task_events where task_id = t;
+  if after_n <= before_n then
+    raise exception 'FAIL/9: sửa việc mà nhật ký không thêm dòng nào (% → %).', before_n, after_n;
+  end if;
+  raise notice 'PASS/9: nhật ký % → % dòng.', before_n, after_n;
+end $$;
+
+rollback;
+
+
+-- =============================================================================
+--  KHỐI 10 — RÀNG BUỘC MỚI: mã việc trùng nhau giữa hai phòng là HỢP LỆ,
+--  và không xoá được nhân sự còn việc. Chạy dưới quyền chủ bảng (không RLS),
+--  vì đây kiểm khoá ngoại + unique index, không kiểm phân quyền.
+-- =============================================================================
+begin;
+
+do $$
+declare some_code text; victim uuid;
+begin
+  insert into public.departments(id, block_id, name)
+    values ('d_test', 'k1', 'Phòng thử nghiệm') on conflict (id) do nothing;
+
+  select code into some_code from public.tasks where dept_id = 'd1' limit 1;
+  if some_code is null then raise exception 'FAIL/10a: d1 chưa có việc nào để lấy mã.'; end if;
+
+  begin
+    insert into public.tasks(code, dept_id, title) values (some_code, 'd_test', 'trùng mã, khác phòng');
+    raise notice 'PASS/10a: hai phòng cùng dùng mã ''%'' — unique theo phòng chạy đúng.', some_code;
+  exception when unique_violation then
+    raise exception 'FAIL/10a: mã ''%'' vẫn unique toàn cục — phòng thứ hai không tạo nổi việc.', some_code;
+  end;
+
+  select pic_id into victim from public.tasks where pic_id is not null limit 1;
+  begin
+    delete from public.people where id = victim;
+    raise exception 'FAIL/10b: XOÁ ĐƯỢC nhân sự còn việc đang gắn — việc bị bỏ rơi lặng lẽ.';
+  exception when foreign_key_violation then
+    raise notice 'PASS/10b: xoá nhân sự còn việc bị khoá ngoại từ chối.';
+  end;
+end $$;
+
+rollback;

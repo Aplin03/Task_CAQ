@@ -194,8 +194,25 @@ File SQL để dán vào Supabase SQL Editor ở giai đoạn sau: bảng `block
 `baseline_due_date` và trigger ghi `task_events`.
 
 > ⚠️ **File này CHƯA chạy thử lần nào.** Nó được viết và rà bằng mắt, nhưng chưa từng được áp
-> lên một database thật, nên đừng coi là "đã kiểm thử". Mục 9 trong file liệt kê 15 phép thử RLS
-> phải chạy trước khi dùng thật.
+> lên một database thật, nên đừng coi là "đã kiểm thử". Bộ kiểm thử nằm ở **`db/rls-tests.sql`**
+> (11 khối, tự báo PASS/FAIL) — chạy trên một project **nháp**, đừng chạy trên dữ liệu thật.
+
+### Đợt rà 18/12/2026 — 6 lỗi đã vá
+
+Rà bằng mắt trước khi file chạm database thật. Chưa chạy, nên đây là **kết quả đọc mã, không phải kết quả kiểm thử**:
+
+| # | Lỗi | Hậu quả nếu để nguyên |
+|---|---|---|
+| 1 | `guard_employee_fields` dùng danh sách **cấm** 10 ô | ~20 cột còn lại mở toang: nhân viên sửa được `done_date`, `due_changes`, `reopen_count`, `deleted`, `code`. Đổi sang danh sách **cho phép** 6 ô |
+| 2 | `done_date` client tự gửi | **Phá chỉ số OTD**: gửi ngày lùi lại là việc trễ thành đúng hạn. Khoá hạn gốc mà thả ngày hoàn thành thì coi như không khoá. Nay `started_date` · `done_date` · `due_changes` · `reopen_count` do trigger tính |
+| 3 | `tasks.code` unique **toàn cục** | Phòng thứ hai không tạo nổi việc đầu tiên vì T-001 đã có. Nay unique **theo phòng** |
+| 4 | FK `pic_id` / `owner_id` là `on delete set null` | README hứa "không xoá được nhân sự còn việc" nhưng DB lại âm thầm bỏ rơi việc. Nay `on delete restrict` |
+| 5 | `service_role` bị trigger coi là nhân viên | Mọi thao tác của Edge Function / script nhập liệu lĩnh lỗi "bạn là nhân viên". Nay thoát sớm khi `my_person()` null |
+| 6 | Quy trình kiểm thử mục 9 dùng `set local` ngoài giao dịch | **Nguy nhất**: ngoài transaction `set local` không có tác dụng, test chạy dưới quyền chủ bảng vốn bỏ qua RLS → cả 15 phép thử "đạt" giả. Nay `db/rls-tests.sql` bọc `begin`/`rollback` và **khối 0 kiểm chính bộ đồ nghề** trước |
+
+Hệ quả cho app ở GĐ 3: client **thôi gửi** `done_date`, `started_date`, `due_changes`, `reopen_count` — database tự tính. Gửi cũng bị ghi đè.
+
+Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc** dạng `text[]`, không phải khoá ngoại sang `tasks.id`; mã việc đổi là phụ thuộc đứt mà không ai biết.
 >
 > ⚠️ **`service_role` key không bao giờ được nằm trong `index.html`.** Trang web chỉ cầm
 > `SUPABASE_URL` + `anon key`. Việc "admin tạo tài khoản và đặt mật khẩu" bắt buộc chạy trong
@@ -253,7 +270,7 @@ GĐ 1 chốt mô hình dữ liệu + tài liệu → GĐ 2 lên Vercel bản tĩ
 
 Việc cụ thể còn lại cho GĐ 3, đã chuẩn bị sẵn ở lượt này:
 
-1. Áp `db/schema.sql` lên một project Supabase nháp, chạy 15 phép thử RLS ở mục 9 của file đó.
+1. Áp `db/schema.sql` lên một project Supabase **nháp**, rồi chạy `db/rls-tests.sql` — từng khối một, bắt đầu từ **khối 0**. Khối 0 hỏng thì dừng: mọi khối sau sẽ cho kết quả giả.
 2. Tạo trưởng phòng đầu tiên bằng tay (mục 8 trong `schema.sql`).
 3. Viết Edge Function `admin-create-user` để màn Cài đặt tạo được tài khoản thật.
 4. Thay `DEMO_PW` + `doLogin()` trong `index.html` bằng `supabase.auth.signInWithPassword`, và xoá khối "Tài khoản demo" ở màn đăng nhập.

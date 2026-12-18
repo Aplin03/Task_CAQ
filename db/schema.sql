@@ -7,7 +7,13 @@
 --    Supabase Dashboard → SQL Editor → dán trọn file này → Run.
 --    Chạy được nhiều lần (idempotent): mọi lệnh đều có IF NOT EXISTS / DROP ... IF EXISTS.
 --
---  ⚠ CHƯA CHẠY THỬ LẦN NÀO.
+--  ⚠ CHƯA CHẠY THỬ LẦN NÀO — và đã rà lại bằng mắt ngày 2026-12-18, vá 6 lỗi:
+--    mã việc unique toàn cục (va nhau khi nhiều phòng) · xoá nhân sự bỏ rơi việc ·
+--    nhân viên sửa được done_date/due_changes/reopen_count/deleted (phá chỉ số OTD
+--    và E2) · service_role bị trigger coi là nhân viên · nhật ký bỏ sót đúng các cột
+--    làm nên chỉ số · quy trình kiểm thử ở mục 9 báo "đạt" giả. Chi tiết: mục 2b,
+--    5.1, 6 và db/rls-tests.sql.
+--
 --    File này được viết và rà bằng mắt, nhưng tới thời điểm commit nó chưa từng
 --    được áp lên một database thật. Đừng coi là "đã kiểm thử". Việc cần làm ở
 --    giai đoạn sau: chạy trên một project Supabase nháp, rồi chạy bộ kiểm thử RLS
@@ -98,19 +104,22 @@ create table if not exists public.objectives (
   dept_id      text not null references public.departments(id) on delete restrict,
   name         text not null,
   fiscal_year  text not null,                          -- "niên độ", ví dụ '2026'
-  owner_id     uuid references public.people(id) on delete set null,
+  owner_id     uuid references public.people(id) on delete restrict,  -- xem ghi chú ở tasks.pic_id
   created_at   timestamptz not null default now()
 );
 create index if not exists objectives_dept_idx on public.objectives(dept_id);
 
 create table if not exists public.tasks (
   id                uuid primary key default gen_random_uuid(),
-  code              text not null unique,              -- 'T-001'
+  code              text not null,                     -- 'T-001' — duy nhất THEO PHÒNG, xem mục 2b
   dept_id           text not null references public.departments(id) on delete restrict,
   title             text not null check (length(btrim(title)) > 0),
   description       text,
   status            task_status not null default 'backlog',
-  pic_id            uuid references public.people(id) on delete set null,   -- đúng MỘT đầu mối
+  pic_id            uuid references public.people(id) on delete restrict,   -- đúng MỘT đầu mối
+                                                     -- restrict: không cho xoá người còn việc,
+                                                     -- đúng như README hứa (set null thì việc bị
+                                                     -- bỏ rơi lặng lẽ, không ai biết)
   coordinators      text,                             -- bộ phận / người phối hợp: CHỮ TỰ DO.
                                                      -- Cố ý không phải khoá ngoại: hay là phòng ban
                                                      -- khác, nhà thầu, người ngoài công ty.
@@ -154,6 +163,31 @@ create table if not exists public.task_events (
   at         timestamptz not null default now()
 );
 create index if not exists task_events_task_idx on public.task_events(task_id, at desc);
+
+
+-- =============================================================================
+--  2b. RÀNG BUỘC CHỈNH LẠI — chạy được cả trên DB đã áp bản cũ
+-- =============================================================================
+--  "create table if not exists" KHÔNG sửa bảng đã tồn tại. Mấy lệnh dưới đây để
+--  một DB lỡ áp bản cũ vẫn hội tụ về đúng trạng thái; trên DB mới chúng vô hại.
+
+--  Mã việc duy nhất THEO PHÒNG, không phải toàn hệ thống.
+--  Hai phòng cùng đánh T-001 là chuyện bình thường; ràng buộc unique toàn cục sẽ
+--  làm phòng thứ hai không tạo nổi việc đầu tiên. Sửa sau khi đã có dữ liệu thì đau,
+--  nên chốt ngay bây giờ (demo mới có d1, nhưng schema đã chừa sẵn nhiều phòng).
+alter table public.tasks drop constraint if exists tasks_code_key;
+create unique index if not exists tasks_code_dept_uidx on public.tasks(dept_id, code);
+
+--  Không cho xoá nhân sự còn việc / còn phụ trách nội dung kế hoạch.
+--  README hứa "không xoá được nhân sự còn việc đang gắn" nhưng bản cũ để
+--  "on delete set null": việc bị bỏ rơi im lặng, không ai hay. Đổi sang restrict
+--  để chính database từ chối, thay vì trông vào JavaScript.
+alter table public.tasks      drop constraint if exists tasks_pic_id_fkey;
+alter table public.tasks      add  constraint tasks_pic_id_fkey
+  foreign key (pic_id)   references public.people(id) on delete restrict;
+alter table public.objectives drop constraint if exists objectives_owner_id_fkey;
+alter table public.objectives add  constraint objectives_owner_id_fkey
+  foreign key (owner_id) references public.people(id) on delete restrict;
 
 
 -- =============================================================================
@@ -209,19 +243,42 @@ alter table public.task_events  enable row level security;
 --  5. TRIGGER — luật dữ liệu, đặt ở database chứ không ở JavaScript
 -- =============================================================================
 
--- 5.1 baseline_due_date ghi một lần, không bao giờ sửa.
---     Đây là cột làm nên chỉ số đúng hạn (OTD). Cho sửa là mất ý nghĩa đo lường.
-create or replace function public.lock_baseline_due()
-returns trigger language plpgsql as $$
+-- 5.1 Luật của việc: hạn gốc chốt một lần, và DATABASE sở hữu các cột suy ra.
+--
+--     ⚠ Vì sao các cột suy ra phải do database tự tính, không nhận từ client:
+--     chỉ số đúng hạn (A1 OTD) tính bằng done_date so với baseline_due_date. Bản
+--     trước khoá baseline_due_date nhưng để client tự gửi done_date — nghĩa là một
+--     nhân viên chỉ cần gửi done_date lùi lại vài ngày là việc trễ biến thành đúng
+--     hạn, mà chẳng phạm luật nào. Khoá hạn gốc mà thả ngày hoàn thành thì coi như
+--     không khoá gì. Tương tự: due_changes (đếm số lần dời hạn) và reopen_count
+--     (đếm làm lại, chỉ số E2) mà client gửi được thì đặt lại về 0 lúc nào cũng xong.
+--
+--     Nên: started_date · done_date · due_changes · reopen_count do trigger này tính
+--     từ chuyển dịch trạng thái. Client gửi gì cũng bị ghi đè.
+--
+--     Ngoại lệ có chủ ý cho trưởng phòng / trưởng khối: lúc INSERT (nhập việc cũ khi
+--     mới triển khai) và khi sửa thẳng ngày trên việc đã xong. Không có ngoại lệ này
+--     thì không nhập nổi dữ liệu quá khứ — đúng lúc phòng bắt đầu dùng hệ thống.
+create or replace function public.tasks_apply_rules()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  boss boolean := public.is_boss();
 begin
   if tg_op = 'INSERT' then
     -- lần đầu có hạn thì chốt luôn hạn gốc
     if new.baseline_due_date is null then
       new.baseline_due_date := new.due_date;
     end if;
+    -- khai việc đã xong mà quên ngày: lấy hôm nay
+    if new.status = 'done' and new.done_date is null then
+      new.done_date := current_date;
+    end if;
+    new.due_changes  := 0;   -- việc mới thì chưa dời hạn lần nào
+    new.reopen_count := 0;   -- và chưa làm lại lần nào, bất kể client gửi gì
     return new;
   end if;
 
+  ---- hạn gốc: ghi một lần ------------------------------------------------
   if old.baseline_due_date is null then
     -- việc trước đây chưa có hạn: lần đầu đặt hạn thì được phép chốt hạn gốc
     new.baseline_due_date := coalesce(new.baseline_due_date, new.due_date);
@@ -230,24 +287,48 @@ begin
       old.baseline_due_date;
   end if;
 
-  -- dời hạn thì đếm, để còn biết việc nào bị đẩy đi đẩy lại
-  if new.due_date is distinct from old.due_date and old.baseline_due_date is not null then
-    new.due_changes := old.due_changes + 1;
+  ---- cột suy ra: nhân viên không được đụng, DB tự tính --------------------
+  if not boss then
+    new.started_date := old.started_date;
+    new.done_date    := old.done_date;
+  end if;
+  -- hai bộ đếm thì KHÔNG ai gửi được, kể cả sếp: chúng là số liệu đo, không phải dữ liệu nhập
+  new.due_changes  := old.due_changes;
+  new.reopen_count := old.reopen_count;
+
+  ---- luật chuyển trạng thái ----------------------------------------------
+  -- bắt tay làm lần đầu → ghi ngày
+  if new.status = 'in_progress' and old.status <> 'in_progress' and new.started_date is null then
+    new.started_date := current_date;
+  end if;
+  -- sang Xong → ghi ngày hoàn thành + đẩy tiến độ lên 100
+  if new.status = 'done' and old.status <> 'done' then
+    new.done_date := coalesce(new.done_date, current_date);
+    new.progress  := 100;
+  end if;
+  -- kéo khỏi Xong → xoá ngày hoàn thành + tính một lần làm lại (E2)
+  if old.status = 'done' and new.status <> 'done' then
+    new.done_date    := null;
+    new.reopen_count := old.reopen_count + 1;
   end if;
 
-  -- mở lại việc đã xong thì tính một lần làm lại
-  if old.status = 'done' and new.status <> 'done' then
-    new.reopen_count := old.reopen_count + 1;
+  ---- dời hạn thì đếm, để còn biết việc nào bị đẩy đi đẩy lại --------------
+  if new.due_date is distinct from old.due_date and old.baseline_due_date is not null then
+    new.due_changes := old.due_changes + 1;
   end if;
 
   new.updated_at := now();
   return new;
 end $$;
 
+-- Tên cũ của bản trước, bỏ đi cho khỏi còn hai trigger cùng chạy.
 drop trigger if exists tasks_lock_baseline on public.tasks;
-create trigger tasks_lock_baseline
+drop function if exists public.lock_baseline_due();
+
+drop trigger if exists tasks_apply_rules on public.tasks;
+create trigger tasks_apply_rules
   before insert or update on public.tasks
-  for each row execute function public.lock_baseline_due();
+  for each row execute function public.tasks_apply_rules();
 
 -- 5.2 Ghi nhật ký mọi lần thêm / sửa việc.
 create or replace function public.log_task_event()
@@ -265,8 +346,12 @@ begin
     return new;
   end if;
 
-  foreach col in array array['title','description','status','pic_id','coordinators','objective_id','work_type',
-                             'is_important','is_urgent','start_date','due_date','progress',
+  -- Ghi cả cột suy ra (done_date, due_changes, reopen_count, baseline_due_date) và
+  -- code: đây đúng là những cột làm nên chỉ số, đổi mà không để lại dấu thì sau này
+  -- không truy được số liệu lệch từ đâu ra.
+  foreach col in array array['code','title','description','status','pic_id','coordinators','objective_id','work_type',
+                             'is_important','is_urgent','start_date','due_date','baseline_due_date','progress',
+                             'started_date','done_date','due_changes','reopen_count',
                              'estimate_hours','actual_hours','blocked_reason','delay_tag','deleted']
   loop
     oldv := to_jsonb(old) -> col;
@@ -360,6 +445,13 @@ create policy people_update on public.people
 create or replace function public.guard_people_changes()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- service_role (Edge Function admin-create-user, script nhập liệu): không có dòng
+  -- people nào khớp. Thoát sớm, nếu không mọi so sánh dưới đây đều ra null và luật
+  -- "chỉ trưởng khối sửa được trưởng khối" im lặng không chạy — tưởng có mà không có.
+  if public.my_person() is null then
+    return new;
+  end if;
+
   if new.id = public.my_person() and new.perm is distinct from old.perm then
     raise exception 'Không tự đổi vai trò của chính mình.';
   end if;
@@ -433,39 +525,63 @@ create policy tasks_update_own on public.tasks
     and pic_id = public.my_person()
   );
 
--- WITH CHECK ở trên mới chỉ chặn được "đổi PIC sang người khác". Chín cột còn
--- lại phải chặn bằng trigger, vì policy không so được giá trị cũ với giá trị mới.
+-- WITH CHECK ở trên mới chỉ chặn được "đổi PIC sang người khác". Các cột còn lại
+-- phải chặn bằng trigger, vì policy không so được giá trị cũ với giá trị mới.
+--
+-- ⚠ DANH SÁCH CHO PHÉP, không phải danh sách cấm. Bản trước liệt kê 10 ô bị khoá,
+--   nghĩa là ~20 cột còn lại của bảng tasks đều mở toang: nhân viên gửi thẳng API
+--   là sửa được done_date (phá chỉ số OTD), due_changes và reopen_count (xoá dấu
+--   vết dời hạn / làm lại), deleted (tự xoá mềm việc của mình), created_by, code.
+--   Liệt kê cái được phép thì cột thêm về sau mặc định bị khoá — sai về phía an toàn.
 create or replace function public.guard_employee_fields()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
-  locked text;
+  -- Sáu ô nhân viên được sửa, đúng bằng README.
+  editable constant text[] := array[
+    'status', 'progress', 'actual_hours', 'description', 'blocked_reason', 'delay_tag'
+  ];
+  -- Cột do tasks_apply_rules tự tính: client gửi gì cũng bị ghi đè, nên chúng đổi
+  -- giá trị là chuyện bình thường, không tính là người đó sửa.
+  db_owned constant text[] := array[
+    'started_date', 'done_date', 'due_changes', 'reopen_count',
+    'baseline_due_date', 'blocked_since', 'updated_at'
+  ];
+  changed text[];
 begin
   if public.is_boss() then
     return new;                       -- trưởng phòng / trưởng khối: sửa gì cũng được
   end if;
 
-  select string_agg(c, ', ') into locked from (
-    select 'tên việc'      as c where new.title          is distinct from old.title
-    union all select 'PIC'            where new.pic_id         is distinct from old.pic_id
-    union all select 'phối hợp'       where new.coordinators   is distinct from old.coordinators
-    union all select 'ngày bắt đầu'   where new.start_date     is distinct from old.start_date
-    union all select 'hạn'            where new.due_date       is distinct from old.due_date
-    union all select 'ưu tiên'        where new.is_important   is distinct from old.is_important
-                                         or new.is_urgent      is distinct from old.is_urgent
-    union all select 'nội dung kế hoạch' where new.objective_id is distinct from old.objective_id
-    union all select 'loại việc'      where new.work_type      is distinct from old.work_type
-    union all select 'ước lượng giờ'  where new.estimate_hours is distinct from old.estimate_hours
-    union all select 'phụ thuộc'      where new.depends_on     is distinct from old.depends_on
-  ) s;
+  -- Không có dòng people nào khớp = service_role (Edge Function, script nhập liệu),
+  -- không phải nhân viên. Phải thoát sớm, nếu không mọi thao tác admin đều lĩnh
+  -- câu báo lỗi "bạn là nhân viên". An toàn, vì một người đăng nhập thường mà
+  -- không có dòng people thì my_person() là null → policy tasks_update_own đã chặn
+  -- từ trước, trigger này không bao giờ chạy tới.
+  if public.my_person() is null then
+    return new;
+  end if;
 
-  if locked is not null then
+  select coalesce(array_agg(j.key order by j.key), '{}'::text[])
+    into changed
+  from jsonb_each(to_jsonb(new)) as j
+  where (to_jsonb(old) -> j.key) is distinct from j.value
+    and j.key <> all (editable)
+    and j.key <> all (db_owned);
+
+  if array_length(changed, 1) is not null then
     raise exception
-      'Bạn là nhân viên nên chỉ sửa được trạng thái, tiến độ, giờ thực tế, mô tả, lý do bị chặn và nguyên nhân trễ. Các ô này cần trưởng phòng: %',
-      locked;
+      'Bạn là nhân viên nên chỉ sửa được trạng thái, tiến độ, giờ thực tế, mô tả, lý do bị chặn và nguyên nhân trễ. Các cột này cần trưởng phòng: %',
+      array_to_string(changed, ', ');
   end if;
   return new;
 end $$;
 
+-- ℹ️ Postgres chạy trigger BEFORE theo THỨ TỰ TÊN. Hiện tại:
+--      tasks_apply_rules  (a…)  →  tasks_guard_employee  (g…)
+--    nghĩa là luật trạng thái tính xong rồi mới tới vòng kiểm quyền. Chỗ này cố ý
+--    KHÔNG phụ thuộc thứ tự: mấy cột do trigger kia tính đều nằm trong db_owned nên
+--    vòng kiểm bỏ qua, chạy trước hay sau đều ra cùng kết quả. Nếu sau này đổi tên
+--    trigger hoặc bỏ cột khỏi db_owned thì phải nghĩ lại chỗ này — nó sẽ hỏng lặng lẽ.
 drop trigger if exists tasks_guard_employee on public.tasks;
 create trigger tasks_guard_employee
   before update on public.tasks
@@ -526,11 +642,25 @@ insert into public.departments (id, block_id, name)
 -- =============================================================================
 --  9. KIỂM THỬ RLS — chạy sau khi áp lược đồ (CHƯA CHẠY LẦN NÀO)
 -- =============================================================================
---  Cách làm: trong SQL Editor, giả lập một người đăng nhập rồi thử đọc/ghi.
+--  ⚠ BÀI TEST NẰM Ở FILE RIÊNG: db/rls-tests.sql — chạy file đó, đừng chép đoạn
+--    dưới đây ra chạy tay.
 --
---    -- đóng vai một nhân viên (thay <UUID auth của nhân viên đó)
+--  ⚠ VÌ SAO: bản trước hướng dẫn gõ thẳng hai dòng "set local" vào SQL Editor.
+--    "set local" chỉ có tác dụng BÊN TRONG một giao dịch. Gõ ngoài giao dịch thì
+--    Postgres chỉ cảnh báo rồi bỏ qua, câu lệnh tiếp theo vẫn chạy dưới quyền chủ
+--    bảng (postgres) — mà chủ bảng BỎ QUA RLS vì các bảng này không bật FORCE.
+--    Kết quả: cả 15 phép thử đều "đạt" trong khi chưa kiểm được gì. Đó là kiểu
+--    sai tệ nhất — nó báo an toàn trong khi không an toàn.
+--    db/rls-tests.sql bọc mỗi phép thử trong begin/rollback và kiểm ngay từ đầu
+--    rằng auth.uid() đã thật sự đổi; chưa đổi thì nó dừng, không chạy tiếp.
+--
+--  Nguyên tắc giả lập một người đăng nhập (phải nằm trong giao dịch):
+--
+--    begin;
 --    set local role authenticated;
 --    set local request.jwt.claims = '{"sub":"<UUID>","role":"authenticated"}';
+--    ...
+--    rollback;
 --
 --  Danh sách phải kiểm, mỗi dòng là một kỳ vọng:
 --    [ ] nhân viên: select tasks → chỉ ra việc phòng mình
@@ -549,4 +679,14 @@ insert into public.departments (id, block_id, name)
 --    [ ] mọi vai: delete from tasks                         → 0 dòng (không có policy)
 --    [ ] mọi vai: insert/update/delete task_events          → BỊ RLS chặn
 --    [ ] task_events có dòng mới sau mỗi lần update tasks
+--  Thêm sau đợt rà 2026-12-18 (các lỗ vừa vá, phải có test mới coi là vá xong):
+--    [ ] nhân viên: update done_date lùi ngày                → BỊ TỪ CHỐI / ghi đè
+--    [ ] nhân viên: update due_changes = 0                   → BỊ TỪ CHỐI / ghi đè
+--    [ ] nhân viên: update reopen_count = 0                  → BỊ TỪ CHỐI / ghi đè
+--    [ ] nhân viên: update deleted = true                    → BỊ TỪ CHỐI
+--    [ ] nhân viên: update code                              → BỊ TỪ CHỐI
+--    [ ] nhân viên: đổi status sang done                     → done_date = hôm nay, progress = 100
+--    [ ] nhân viên: kéo việc khỏi done                       → reopen_count +1, done_date về null
+--    [ ] xoá người còn việc đang gắn                         → BÁO LỖI (khoá ngoại restrict)
+--    [ ] hai phòng cùng đặt mã T-001                         → THÀNH CÔNG (unique theo phòng)
 -- =============================================================================
