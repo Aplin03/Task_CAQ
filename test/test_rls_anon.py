@@ -146,6 +146,28 @@ def main():
     check("E/auth.users khong lo ra qua REST", code in (401, 403, 404, 400),
           f"HTTP {code} :: {body[:200]}", hole=(code == 200 and body.strip() not in ("[]", "")))
 
+    print("\nF. Cau hinh Auth — nguoi la co tu tao duoc tai khoan khong")
+    code, body = req(base + "/auth/v1/settings", key)
+    if code != 200:
+        check("F/doc duoc cau hinh auth", False, f"HTTP {code} :: {body[:200]}")
+    else:
+        s = json.loads(body)
+        # disable_signup = false nghia la BAT KY AI cam anon key cung goi duoc
+        # /auth/v1/signup va tao mot dong trong auth.users cua du an. Nguoi do khong
+        # doc duoc viec/nhan su (in_my_scope coalesce ve false), nhung:
+        #   · blocks/departments de "using (true)" thi ho doc sach ten phong ban
+        #     -> ap db/patch-01-siet-doc-phong-khoi.sql
+        #   · ho van bom rac vao auth.users va dot han ngach gui mail xac nhan
+        # README noi "khong co tu dang ky" — phai dung voi cau hinh that.
+        check("F/tu dang ky da TAT", s.get("disable_signup") is True,
+              "disable_signup = {} -> Dashboard: Authentication > Sign In/Providers > Email "
+              "> tat 'Allow new users to sign up'".format(s.get("disable_signup")))
+        check("F/khong bat dang nhap an danh", s.get("external", {}).get("anonymous_users") is False,
+              s.get("external", {}).get("anonymous_users"))
+        ext = s.get("external", {})
+        on = [k for k, v in ext.items() if v is True and k not in ("email",)]
+        check("F/khong bat nha cung cap dang nhap ngoai nao", not on, on)
+
     print("\n" + "=" * 70)
     print(f"DAT {len(passed)} / HONG {len(failed)}")
     for f in failed:

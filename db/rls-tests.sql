@@ -103,6 +103,17 @@ do $$ begin perform set_config('request.jwt.claims',
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/1-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 1 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
+
 do $$
 declare n_mine int; n_other int;
 begin
@@ -129,6 +140,17 @@ do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
+
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/2-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 2 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
 
 do $$
 declare t uuid; n int; p_before int; p_after int;
@@ -171,6 +193,17 @@ do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm = 'nhan_vien' and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
+
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/3-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 3 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
 
 do $$
 declare
@@ -235,6 +268,17 @@ do $$ begin perform set_config('request.jwt.claims',
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/4-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 4 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
+
 do $$
 declare t uuid; d_after date; dc_after int; rc_after int;
 begin
@@ -288,6 +332,17 @@ do $$ begin perform set_config('request.jwt.claims',
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/5-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 5 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
+
 do $$
 declare t_other uuid; me uuid; n int;
 begin
@@ -327,6 +382,17 @@ do $$ begin perform set_config('request.jwt.claims',
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/6-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 6 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
+
 do $$
 declare t uuid;
 begin
@@ -363,6 +429,17 @@ do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
+
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/7-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 7 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
 
 do $$
 declare me uuid; my_role perm_role; n int; other_perm perm_role;
@@ -423,6 +500,17 @@ do $$ begin perform set_config('request.jwt.claims',
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
 
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/8-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 8 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
+
 do $$
 declare n int; t uuid;
 begin
@@ -455,6 +543,17 @@ do $$ begin perform set_config('request.jwt.claims',
        json_build_object('sub', (select user_id::text from public.people where perm in ('truong_phong','truong_khoi') and active and user_id is not null order by username limit 1),
                          'role', 'authenticated')::text, true); end $$;
 set local role authenticated;
+
+--  Chốt: khối này có THẬT SỰ đang đóng vai không? Khối 0 kiểm chuyện này một
+--  lần, nhưng chạy cả file một lượt thì khối 0 qua KHÔNG bảo đảm khối sau còn
+--  đóng vai. Mất giả dạng thì câu lệnh chạy dưới quyền chủ bảng, chủ bảng bỏ
+--  qua RLS, và cả khối báo ĐẠT trong khi chưa kiểm được gì.
+do $$ begin
+  if current_user <> 'authenticated' or public.my_person() is null then
+    raise exception 'FAIL/9-gate: mất giả lập đăng nhập (current_user=%, my_person()=%) — mọi kết quả của khối 9 sẽ là GIẢ. Chạy lại khối 0.',
+      current_user, public.my_person();
+  end if;
+end $$;
 
 do $$
 declare t uuid; before_n int; after_n int;

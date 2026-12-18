@@ -166,7 +166,26 @@ Màn này là **kế hoạch một năm của phòng** (từng mang tên "Mục 
 ## Đăng nhập & phân quyền
 
 Trang mở ra là màn đăng nhập; chưa đăng nhập thì **không thấy việc nào và không ghi được gì**.
-Tài khoản do **admin (trưởng phòng / trưởng khối) cấp** trong màn Cài đặt — không có tự đăng ký.
+Tài khoản do **admin (trưởng phòng / trưởng khối) cấp** trong màn Cài đặt — giao diện không có chỗ tự đăng ký.
+
+> ⚠️ **Nhưng database thì đang cho tự đăng ký.** Hỏi `GET /auth/v1/settings` của chính dự án ngày
+> 18/12/2026 ra `"disable_signup": false`. anon key nằm trong trình duyệt của mọi người dùng và repo
+> này công khai, nên bất kỳ ai cũng gọi thẳng `/auth/v1/signup` được — không cần qua giao diện.
+> Câu "không có tự đăng ký" trước đây trong tài liệu này là **sai so với cấu hình thật**.
+>
+> Người tự đăng ký **không đọc được** việc, nhân sự hay nội dung kế hoạch: mấy policy đó đều qua
+> `in_my_scope()`, mà hàm này trả về `false` khi không có dòng `people` nào khớp. Nhưng họ vẫn:
+> đọc sạch danh sách **khối và phòng ban** (hai policy đó để `using (true)`), bơm rác vào
+> `auth.users`, và đốt hạn ngạch gửi mail xác nhận.
+>
+> **Phải làm hai việc, đừng chọn một:**
+> 1. Dashboard → Authentication → Sign In / Providers → Email → tắt **"Allow new users to sign up"**.
+>    Đây là cách sửa chính, và chỉ làm được trên Dashboard.
+> 2. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết
+>    `blocks_read`/`departments_read` về đúng phạm vi, để một tài khoản lỡ tạo rồi vẫn không đọc
+>    nổi gì. Bản vá tự kiểm cả hai chiều: người lạ ra 0 dòng, người thật vẫn thấy phòng của mình.
+>
+> Xong thì chạy `test-rls.cmd`, khối F phải chuyển sang PASS.
 Phiên **không lưu qua lần tải lại**: F5 là phải đăng nhập lại (`persistSession: false` — cố ý không
 dùng `localStorage`, để không có mẩu đăng nhập nào nằm lại trên máy dùng chung).
 
@@ -354,16 +373,18 @@ Trạng thái GĐ 3:
 | Áp `db/schema.sql` lên project Supabase | ✅ xong |
 | Tạo tài khoản đầu tiên bằng tay (mục 8) | ✅ xong |
 | Nạp dữ liệu mẫu `db/seed-dev.sql` | ✅ xong — 2 nhân sự, 6 việc, 7 dòng nhật ký |
-| Chạy `db/rls-tests.sql` | ⏳ **chưa xác nhận hết** — các dòng kết quả nay có ghi số khối, chạy lại để biết chắc |
+| Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
 | Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 54/54 đạt |
-| Kiểm anon key không đọc được gì (`test-rls.cmd`) | ⏳ chưa chạy — `config.js` chưa có key |
+| Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ 20/21 — hỏng đúng 1: tự đăng ký đang mở |
+| Tắt tự đăng ký trên Dashboard | ❌ **CHƯA — việc cần làm ngay** |
+| Áp `db/patch-01-siet-doc-phong-khoi.sql` | ❌ chưa |
 | Kiểm đăng nhập + đọc/ghi thật bằng tay | ⏳ chưa |
 
 Việc kế tiếp, theo đúng thứ tự:
 
-1. **Chạy nốt `db/rls-tests.sql` khối 3 → 10.** Đây là việc quan trọng nhất còn lại: anon key nằm trong trình duyệt của mọi người dùng, nên RLS là hàng rào duy nhất, mà nó mới được kiểm 3/11 khối.
-2. Mở app bằng `start.cmd`, đăng nhập, chạy lại mục [Cách kiểm thử nhanh](#cách-kiểm-thử-nhanh) trên dữ liệu thật. `test.cmd` đã phủ phần giao diện và phần ánh xạ dữ liệu, nhưng **đăng nhập thật và đường ghi thật về Postgres thì chưa ai chạy** — bộ thử tự động không có key để làm việc đó.
+1. **Tắt "Allow new users to sign up" trên Dashboard**, rồi áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql). Đây là việc quan trọng nhất còn lại — xem cảnh báo ở mục [Đăng nhập & phân quyền](#đăng-nhập--phân-quyền). Xong thì `test-rls.cmd` phải ra 21/21.
+2. Mở app bằng `start.cmd`, đăng nhập, chạy lại mục [Cách kiểm thử nhanh](#cách-kiểm-thử-nhanh) trên dữ liệu thật. `test.cmd` đã phủ phần giao diện và phần ánh xạ dữ liệu, nhưng **đăng nhập thật và đường ghi thật về Postgres thì chưa ai chạy** — bộ thử tự động không có mật khẩu để làm việc đó.
 3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật.
 4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối".
