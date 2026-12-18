@@ -42,7 +42,7 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 93 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 123 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
@@ -309,6 +309,92 @@ Vì 4 thẻ số chỉ ghi "Tổng số việc", "Trễ hạn"… mà không ghi
 
 Người đang được lọc mà biến mất (bị xoá, đổi phòng, đăng nhập tài khoản khác) thì ô tự trả về cả phòng, thay vì hiện 0 việc mà không nói vì sao.
 
+## Nhắc việc — chuông góc phải
+
+Chuông nằm cuối thanh trên cùng, cạnh nút **Việc mới**. Số đỏ trên chuông là số việc
+đang cần người đang đăng nhập làm gì đó. **Bằng 0 thì không hiện số** — bắt người ta
+đọc một con số 0 là làm phiền vô ích.
+
+Bấm chuông ra bảng thả xuống, chia ba nhóm theo mức độ, mỗi nhóm tối đa 5 dòng; dư thì
+có dòng *"xem tất cả N việc"* mở sang Bảng việc đã lọc sẵn. Bấm một dòng thì bảng đóng
+lại và **card gọn hiện ra bên phải, song song với tab đang xem** chứ không che lên nó.
+Card đó **chỉ để xem**; muốn sửa thì bấm **Mở việc** để bật đúng hộp sửa sẵn có.
+
+`Escape` đóng theo lớp: bảng chuông trước, rồi hộp sửa, rồi card gọn. Bấm ra ngoài cũng
+đóng bảng chuông. Màn hẹp dưới 1200px thì card nổi lên như ngăn kéo bên phải, vì chen
+thêm cột nữa là `#content` bị bóp còn vài trăm pixel.
+
+### Nguyên tắc: chỉ nhắc cái người xem SỬA ĐƯỢC
+
+Hai luật phạm vi, cài thẳng trong `computeAlerts()`:
+
+1. **Chỉ việc mình là PIC** — không phân biệt chức vụ. Trưởng khối cũng chỉ thấy việc
+   của chính mình, không thấy việc người khác.
+2. **Chỉ ô mình sửa được.** Mỗi luật khai một ô cần điền; luật chỉ phát khi
+   `canEditField(task, field)` đúng với người đang xem. Dùng lại đúng hàm phân quyền
+   của phần sửa việc, không dựng bảng quyền thứ hai để rồi hai nơi lệch nhau.
+
+> **Hệ quả đã biết, không phải lỗi:** `hygieneMiss()` đòi PIC · hạn · kế hoạch · ước
+> lượng giờ, mà cả bốn ô này đều nằm ngoài `EMP_FIELDS`. Nên với **nhân viên**, luật
+> `thieu_thong_tin` không phát gì cả; nó chỉ hiện với trưởng phòng/khối trên việc chính
+> họ làm PIC. Đó đúng là điều đã chốt ("ẩn ô họ không sửa được") — ghi ra đây để sau
+> không ai tưởng là hỏng.
+
+### Ngưỡng — gom một chỗ trong `ALERT_CFG`
+
+| Khoá | Mặc định | Nghĩa |
+|---|---|---|
+| `sapDenHan` | 3 ngày | còn bao nhiêu ngày thì coi là sắp đến hạn |
+| `tienDoThap` | 50 % | dưới mức này thì sắp đến hạn là đáng lo |
+| `quaHanLau` | 7 ngày | quá hạn bao lâu thì nhắc riêng một lần nữa |
+| `chanLau` | 5 ngày | bị chặn bao lâu thì nhắc leo thang |
+| `dangLam0SauNgay` | 2 ngày | bắt tay làm bao lâu mà tiến độ vẫn 0 % |
+
+Ngưỡng là hằng số trong mã, **chưa** cho chỉnh trong màn Cài đặt.
+
+### 11 luật
+
+| Mã | Mức | Khi nào phát | Ô cần điền |
+|---|---|---|---|
+| `qua_han_chua_ly_do` | đỏ | quá hạn mà chưa ghi nguyên nhân trễ | `delayTag` |
+| `qua_han_lau` | đỏ | quá hạn > `quaHanLau` ngày **và đã có** nguyên nhân | — |
+| `chan_chua_ly_do` | đỏ | `Bị chặn` mà chưa ghi lý do | `blockedReason` |
+| `chan_lau` | đỏ | bị chặn > `chanLau` ngày **và đã có** lý do | — |
+| `han_hom_nay` | cam | hạn đúng hôm nay, tiến độ ≥ `tienDoThap` | — |
+| `sap_den_han` | cam | hạn trong `sapDenHan` ngày tới, tiến độ ≥ `tienDoThap` | — |
+| `sap_han_tien_do_thap` | cam | hạn trong `sapDenHan` ngày tới mà tiến độ < `tienDoThap` | `progress` |
+| `thieu_thong_tin` | vàng | mỗi ô `hygieneMiss()` còn trống → **một dòng cho mỗi ô** | ô tương ứng |
+| `dang_lam_0` | vàng | `Đang làm`, tiến độ 0 %, bắt tay > `dangLam0SauNgay` ngày | `progress` |
+| `xong_100_chua_done` | vàng | tiến độ 100 % mà trạng thái chưa `Xong` | `status` |
+| `done_chua_gio` | vàng | đã `Xong` mà chưa điền giờ thực tế | `act` |
+
+Ba cặp luật cố ý **loại trừ nhau** để một việc không đếm hai lần trên chuông:
+`qua_han_lau` đòi đã có `delayTag`, `chan_lau` đòi đã có `blockedReason`, và hai luật
+sắp-đến-hạn đòi tiến độ ≥ `tienDoThap` để không chồng lên `sap_han_tien_do_thap`.
+
+### Ngoại lệ duy nhất của phạm vi: việc mồ côi
+
+| Mã | Khi nào | Ai nhận |
+|---|---|---|
+| `thieu_pic` | việc còn mở mà **chưa gán PIC** | mọi trưởng phòng / trưởng khối |
+
+Việc không có PIC thì không ai là PIC của nó, nên luật "chỉ nhắc PIC" sẽ bỏ sót đúng lúc
+cần chú ý nhất. Đây là chỗ duy nhất một người thấy nhắc việc không thuộc về mình.
+
+### Không có nút "đã đọc"
+
+Nhắc việc **tự mất khi dữ liệu được sửa**: sửa xong → `renderAll()` chạy → `computeAlerts()`
+tính lại → dòng đó biến mất và số trên chuông giảm. Không có cơ chế gì thêm.
+
+Làm nút ẩn thì phải thêm bảng trong database, hoặc dùng `localStorage` — mà cái sau mỗi
+máy một kiểu, ẩn ở máy này sang máy kia lại thấy. Tự dọn thì không bao giờ lệch với sự thật.
+
+Chuông **không gửi gì ra ngoài** — không email, không Notification API. CSP hiện tại
+(`connect-src 'self' https://*.supabase.co`) cũng đã chặn sẵn, và đó là chủ ý.
+
+> Chức năng này **không đụng lược đồ database, không thêm bảng, không đổi câu truy vấn**.
+> Toàn bộ tính từ dữ liệu app đã có trong bộ nhớ.
+
 ## "Công việc thực hiện" trên Tổng quan
 
 Panel này nằm cạnh "Hoạt động gần đây", chia đôi bề ngang màn hình. Mỗi dòng cho biết **hạn (ngày + thứ) · chấm màu trạng thái · tên việc + nội dung kế hoạch · avatar và tên PIC**.
@@ -533,7 +619,11 @@ Nợ còn lại, chưa sửa vì quá sâu: `depends_on` là mảng **mã việc
 - **Nhiều phòng ban trên giao diện** (chọn phòng, xem gộp theo khối). Dữ liệu, RLS và `schema.sql` đã chạy đúng theo phòng rồi; chỉ thiếu nút chuyển phòng.
 - **`depends_on` là mảng MÃ việc, không phải khoá ngoại.** Trong database nó là `text[]` chứa `'T-001'`, không ràng buộc gì tới `tasks.id`. Xoá một việc thì mấy việc phụ thuộc nó vẫn trỏ vào mã không còn. Giao diện xử lý được (tra theo mã, xem `taskOfCode()`; thẻ của việc đã mất hiện màu đỏ kèm chữ "không còn" chứ không tự biến mất), nhưng đây là **nợ kỹ thuật** — sửa thì phải đổi lược đồ sang bảng nối `task_deps`.
 - **CFD và cycle time quá khứ** vẫn suy ra từ mốc ngày. Bảng `task_events` nay đã ghi thật (trigger `log_task_event`), nhưng chỉ số chưa đọc từ đó (GĐ 4).
-- Chưa có bình luận, tệp đính kèm, nhắc việc, giao diện điện thoại.
+- Chưa có bình luận, tệp đính kèm, giao diện điện thoại.
+- **Nhắc việc chỉ hiện việc của chính mình.** Sếp chưa xem được nhắc việc của cả phòng
+  để đôn đốc — đó là lựa chọn có chủ đích cho bản này, không phải thiếu sót.
+- Nhóm "trì trệ & quá tải" (lâu không ai cập nhật, vượt giới hạn WIP) chưa làm; nó cần
+  nạp thêm cột `updated_at`, tức đổi câu truy vấn.
 - Font đang dùng font hệ thống; bản thật sẽ bundle Be Vietnam Pro.
 - Ô tìm kiếm ở sidebar chỉ lọc theo tên/mã việc, chưa có tìm kiếm toàn văn.
 - Đổi tên phòng ban phải làm bằng SQL, giao diện chưa có chỗ sửa (xem `db/patch-03-doi-ten-phong.sql`).
@@ -554,7 +644,7 @@ Trạng thái GĐ 3:
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 93/93 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 123/123 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
@@ -569,6 +659,7 @@ Trạng thái GĐ 3:
 | Phụ thuộc chọn theo tên thay vì gõ mã việc | ✅ xong — giao diện |
 | Tên việc duy nhất trong phòng | ⚠️ mới chặn ở giao diện — hàng rào thật cần [`db/patch-04-ten-viec-duy-nhat.sql`](db/patch-04-ten-viec-duy-nhat.sql) |
 | Lọc theo PIC trên Tổng quan | ✅ xong |
+| Nhắc việc — chuông + card gọn | ✅ xong — 11 luật, đã thử phá |
 
 > **(†)** Hai dòng này đánh dấu xong theo **báo cáo của người dùng**, không phải do tôi kiểm. Cả
 > hai đều nằm ngoài tầm kiểm chứng từ bên ngoài: Site URL không có endpoint công khai nào đọc

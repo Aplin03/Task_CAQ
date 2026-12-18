@@ -483,6 +483,130 @@ def run(browser, cfg):
 
     real = [e for e in errs if "favicon" not in e]
     check("G/H khong sinh loi Console nao", not real, real)
+
+    # ============ I. NHAC VIEC (chuong) ============
+    print("\nI. Nhac viec — luat, pham vi, va chuong tren giao dien")
+    #  Nap lai du lieu sach: khoi H co y XOA mot nguoi khoi `people` de thu tinh
+    #  huong PIC bien mat, nen trang thai di vao day da ban.
+    page.evaluate(SEED_JS, {"blocks": BLOCKS, "depts": DEPT, "people": PEOPLE,
+                            "objs": OBJS, "tasks": TASKS})
+    #  Du lieu gia san co gan nhu khong phat nhac nao, nen phai dung rieng. Dung
+    #  D(n) -- ngay TUONG DOI so voi hom nay -- chu khong go ngay cung: go cung thi
+    #  sang thang bo thu nay tu muc ma khong ai biet.
+    page.evaluate("""() => {
+      const SEP = people.find(p => p.perm === 'truong_khoi').id;
+      const NV  = people.find(p => p.perm === 'nhan_vien').id;
+      const mk = (code, o) => {
+        const t = Object.assign({}, blankTask(), {
+          id: 'al-' + code, code, title: 'Nhac ' + code, _new: false,
+          pic: NV, obj: objectives[0].id, est: 8, act: null,
+          start: D(-20), due: D(30), progress: 0, status: 'todo', createdAt: D(-20)
+        }, o);
+        tasks.push(t); return t;
+      };
+      mk('AL-1',  { due: D(-4) });                                              // qua han, chua ly do
+      mk('AL-2',  { due: D(-10), delayTag: 'cho_phe_duyet' });                  // qua han lau, DA co ly do
+      mk('AL-3',  { status: 'blocked', blockedSince: D(-1) });                  // bi chan, thieu ly do
+      mk('AL-4',  { status: 'blocked', blockedReason: 'cho doi tac', blockedSince: D(-8) });
+      mk('AL-5',  { due: D(0), progress: 80 });                                 // han hom nay, tien do kha
+      mk('AL-6',  { due: D(2), progress: 70 });                                 // sap den han, tien do kha
+      mk('AL-7',  { due: D(2), progress: 10 });                                 // sap den han, tien do THAP
+      mk('AL-8',  { status: 'in_progress', progress: 0, started: D(-5) });      // dang lam ma 0%
+      mk('AL-9',  { status: 'review', progress: 100 });                         // 100% ma chua Xong
+      mk('AL-10', { status: 'done', progress: 100, done: D(-2), started: D(-9), act: null });
+      mk('AL-11', { pic: SEP, est: null });                                     // thieu uoc luong — viec cua SEP
+      mk('AL-12', { est: null });                                               // thieu uoc luong — viec cua NV
+      mk('AL-13', { pic: null });                                               // chua gan ai
+      renderAll();
+    }""")
+
+    LUAT = ("() => { const A = computeAlerts(computeMetrics());"
+            " const r = {}; A.items.forEach(x => { (r[x.task.code] = r[x.task.code] || []).push(x.ma); });"
+            " Object.keys(r).forEach(k => r[k].sort()); return r; }")
+
+    page.evaluate("enterApp(people.find(p => p.perm === 'nhan_vien'))")
+    nv = page.evaluate(LUAT)
+    check("I1 qua han chua ly do", nv.get("AL-1") == ["qua_han_chua_ly_do"], nv.get("AL-1"))
+    #  Da ghi ly do roi thi KHONG lap lai cau "chua ghi ly do" -- hai dong gan giong
+    #  nhau tren cung mot viec chi lam so tren chuong phong len.
+    check("I2 qua han lau: chi bao 1 dong, khong lap", nv.get("AL-2") == ["qua_han_lau"], nv.get("AL-2"))
+    check("I3 bi chan thieu ly do", nv.get("AL-3") == ["chan_chua_ly_do"], nv.get("AL-3"))
+    check("I4 bi chan lau (da co ly do)", nv.get("AL-4") == ["chan_lau"], nv.get("AL-4"))
+    check("I5 han hom nay", nv.get("AL-5") == ["han_hom_nay"], nv.get("AL-5"))
+    check("I6 sap den han", nv.get("AL-6") == ["sap_den_han"], nv.get("AL-6"))
+    #  Tien do thap thi cau "tien do moi x%" thay han cho cau nhac suong: dung MOT dong.
+    check("I7 sap den han + tien do thap: chi 1 dong, khong kem sap_den_han",
+          nv.get("AL-7") == ["sap_han_tien_do_thap"], nv.get("AL-7"))
+    check("I8 dang lam ma tien do 0%", nv.get("AL-8") == ["dang_lam_0"], nv.get("AL-8"))
+    check("I9 100% ma chua chuyen Xong", nv.get("AL-9") == ["xong_100_chua_done"], nv.get("AL-9"))
+    check("I10 xong ma chua dien gio thuc te", nv.get("AL-10") == ["done_chua_gio"], nv.get("AL-10"))
+
+    #  ---- Pham vi: phan quan trong nhat cua khoi nay ----
+    check("I11 nhan vien KHONG thay viec cua nguoi khac", "AL-11" not in nv, nv.get("AL-11"))
+    #  Ca 4 o hygieneMiss doi deu nam ngoai EMP_FIELDS, nen nhom thieu-thong-tin
+    #  khong phat gi cho nhan vien. Day la ket qua DUNG cua "an o ho khong sua duoc".
+    check("I12 nhan vien KHONG bi bao o ma ho khong co quyen sua", "AL-12" not in nv, nv.get("AL-12"))
+    check("I13 nhan vien KHONG nhan viec chua gan ai", "AL-13" not in nv, nv.get("AL-13"))
+
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi'))")
+    sep = page.evaluate(LUAT)
+    check("I14 sep thay o thieu tren viec CUA SEP", sep.get("AL-11") == ["thieu_thong_tin"], sep.get("AL-11"))
+    check("I15 viec chua gan ai thi sep nhan", sep.get("AL-13") == ["thieu_pic"], sep.get("AL-13"))
+    #  Sep cung CHI thay viec minh la PIC -- khong phan biet chuc vu. Muon don doc
+    #  ca phong thi dung Bang viec.
+    check("I16 sep KHONG thay viec cua nhan vien", "AL-1" not in sep and "AL-7" not in sep,
+          [k for k in sep if k.startswith("AL-")])
+
+    #  ---- Giao dien ----
+    page.evaluate("enterApp(people.find(p => p.perm === 'nhan_vien'))")
+    n_nv = page.evaluate("computeAlerts(computeMetrics()).n")
+    check("I17 so tren chuong khop so nhac viec that",
+          page.inner_text("#bellCnt").strip() == str(n_nv) and n_nv > 0,
+          (page.inner_text("#bellCnt"), n_nv))
+    page.evaluate("document.querySelector('#btnBell').click()")
+    check("I18 bam chuong thi panel mo ra",
+          page.evaluate("!document.querySelector('#bellPanel').hidden"))
+    check("I19 panel hien TEN viec va cau can lam gi",
+          "Nhac AL-1" in page.inner_text("#bellPanel"), page.inner_text("#bellPanel")[:160])
+
+    page.evaluate("""() => document.querySelector('#bellPanel [data-alert="al-AL-1"]').click()""")
+    check("I20 bam mot dong thi card gon hien ra",
+          page.evaluate("!document.querySelector('#sideCard').hidden"))
+    check("I21 card gon dung viec vua bam",
+          "Nhac AL-1" in page.inner_text("#sideCard"), page.inner_text("#sideCard")[:120])
+    check("I22 panel tu dong sau khi chon",
+          page.evaluate("document.querySelector('#bellPanel').hidden") is True)
+    #  "Song song" nghia la tab dang xem VAN DOC DUOC, khong bi che.
+    check("I23 card mo SONG SONG, khong che tab dang xem",
+          page.evaluate("""() => { const c = document.querySelector('#content');
+                const r = c.getBoundingClientRect(); return r.width > 300 && r.height > 200; }"""),
+          page.evaluate("""() => JSON.stringify(document.querySelector('#content').getBoundingClientRect())"""))
+    check("I24 card chi XEM — khong co o nhap nao trong card",
+          page.evaluate("""() => document.querySelectorAll('#sideCard input, #sideCard select, #sideCard textarea').length""") == 0)
+    page.evaluate("document.querySelector('#sideOpen').click()")
+    check("I25 nut 'Mo viec' bat ra hop sua day du",
+          page.evaluate("document.querySelector('#modal').classList.contains('on')"))
+    page.evaluate("closeModal(true)")
+    page.evaluate("closeSide()")
+    check("I26 dong card thi no bien mat han",
+          page.evaluate("document.querySelector('#sideCard').hidden") is True)
+
+    #  Sua xong thi nhac tu bien mat — khong can co che "danh dau da doc" nao.
+    page.evaluate("""() => { taskOfCode('AL-1').delayTag = 'cho_phe_duyet'; renderAll(); }""")
+    check("I27 dien ly do xong thi nhac tu bien mat",
+          page.evaluate("""() => computeAlerts(computeMetrics()).items
+                .filter(x => x.task.code === 'AL-1' && x.ma === 'qua_han_chua_ly_do').length""") == 0)
+    check("I28 va so tren chuong giam dung 1",
+          page.evaluate("computeAlerts(computeMetrics()).n") == n_nv - 1)
+
+    #  Khong con nhac nao thi AN han so, dung hien so 0.
+    page.evaluate("""() => { tasks = tasks.filter(t => !String(t.code).startsWith('AL-')); renderAll(); }""")
+    check("I29 het nhac viec thi an han con so, khong hien 0",
+          page.evaluate("computeAlerts(computeMetrics()).n") == 0 and
+          page.evaluate("document.querySelector('#bellCnt').hidden") is True)
+
+    real = [e for e in errs if "favicon" not in e]
+    check("I30 khong sinh loi Console nao", not real, real)
     page.close()
 
 

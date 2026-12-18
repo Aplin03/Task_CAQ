@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-93 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+123 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -35,12 +35,32 @@ python -m playwright install chromium
 | F | Ghi hỏng thì lỗi ném ra ngoài, không nuốt lặng |
 | G | Card công việc: ô **Phụ thuộc** chọn theo TÊN mà lưu bằng MÃ · nhãn "Kế hoạch" · ô Phối hợp không còn chữ gợi ý · tên việc phải duy nhất trong phòng · ô Phụ thuộc bị khoá đúng cách (cả dropdown lẫn nút ×, kể cả khi vẽ lại) |
 | H | Tổng quan: lọc theo PIC · `— việc chưa gán ai —` · PIC biến mất thì tự trả về cả phòng · **bộ lọc không lan sang màn khác** |
+| I | Nhắc việc: 11 luật một-một (`I1`–`I10`) · **phạm vi** (`I11`–`I16`) · chuông/bảng/card gọn qua DOM (`I17`–`I26`) · nhắc tự biến mất sau khi sửa (`I27`–`I29`) · Console sạch (`I30`) |
 
 > Khối G và H đã được **thử phá có chủ đích**: cho bộ lọc Tổng quan lan sang
 > `computeMetrics()`, cho dropdown hiện mã thay vì tên, bỏ lọc việc đã chọn, bỏ khoá
 > nút ×. Cả bốn đều bị bắt. Riêng `G20b`/`G21` vẫn đạt khi bỏ khoá nút × — đúng như
 > phải thế, vì lần vẽ ĐẦU có đường khoá khác lo; chỗ hở nằm ở lần vẽ LẠI, và `G20c`
 > mới là phép thử canh nó. Ba phép thử này phủ ba đường khác nhau, không trùng nhau.
+
+### Khối I — vài điểm cần biết khi sửa về sau
+
+Khối I **nạp lại dữ liệu từ đầu** trước khi chạy, vì khối H cố ý **xoá một người** khỏi
+`people` để thử tình huống PIC biến mất. Bỏ dòng nạp lại đó thì khối I đổ ngay với
+`TypeError: Cannot read properties of undefined`.
+
+13 việc giả `AL-*` dựng bằng **ngày tương đối**, qua đúng hàm `D(n)` của app, chứ không
+viết ngày cứng. Ngày cứng thì bộ thử tự mục theo thời gian: hôm nay đạt, sang tháng sau
+"quá hạn 4 ngày" thành "quá hạn 34 ngày" và luật khác phát.
+
+Phần kiểm phạm vi (`I11`–`I16`) là phần quan trọng nhất: nhân viên **không** thấy việc
+người khác, **không** thấy nhóm thiếu-thông-tin (vì cả 4 ô đều khoá với họ), trưởng khối
+cũng **chỉ** thấy việc mình là PIC, và việc chưa gán PIC thì **chỉ** sếp thấy.
+
+> Khối I đã **thử phá có chủ đích** 5 lần: bỏ lọc `canEditField`, bỏ lọc theo PIC, đổi
+> ngưỡng `sapDenHan`, bỏ điều kiện loại trừ của `qua_han_lau`, cho badge hiện số 0.
+> → 7 phép thử đỏ (`I7`, `I11`, `I12`, `I13`, `I15`, `I16`, `I29`). Không lần nào lọt.
+> Sau đó `app.js` được phục hồi từ bản sao và **đối chiếu sha256 là khớp**.
 
 ### Nó KHÔNG kiểm cái gì
 

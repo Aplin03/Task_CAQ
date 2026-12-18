@@ -292,6 +292,160 @@ function computeMetrics() {
 }
 
 /* =========================================================================
+   NHẮC VIỆC (alert) — tính từ dữ liệu đang có, không bảng mới, không gửi gì ra ngoài
+
+   HAI LUẬT PHẠM VI, nhớ kỹ trước khi sửa file này:
+
+   1. Mỗi người CHỈ thấy việc mình là PIC. Không phân biệt chức vụ — trưởng khối
+      cũng chỉ thấy việc của chính mình, không thấy việc nhân viên. Muốn đôn đốc
+      cả phòng thì dùng Bảng việc, không phải cái chuông.
+      Ngoại lệ DUY NHẤT: việc chưa gán PIC (luật 'thieu_pic') — không ai là PIC
+      của nó nên nó sẽ rơi vào khoảng trống đúng lúc cần chú ý nhất; luật đó báo
+      cho người có quyền gán PIC.
+
+   2. Một nhắc việc chỉ hiện nếu người xem SỬA ĐƯỢC nó. Mỗi luật khai một `field`
+      — ô cần điền để tắt nhắc — rồi hỏi chính canEditField() đang dùng cho modal.
+      Không dựng bảng phân quyền thứ hai; hai bảng sống song song là sớm muộn lệch
+      nhau. Báo cho người không sửa được là dạy người ta bỏ qua cái chuông.
+
+   Hệ quả đã biết, KHÔNG phải lỗi: cả 4 ô hygieneMiss() đòi (PIC, hạn, kế hoạch,
+   ước lượng giờ) đều nằm ngoài EMP_FIELDS, nên nhóm "thiếu thông tin" không phát
+   gì cho nhân viên. Nó chỉ hiện với trưởng phòng/khối trên việc chính họ làm PIC.
+   ========================================================================= */
+
+const ALERT_CFG = {
+  sapDenHan:       3,    // ngày: coi là "sắp đến hạn" khi hạn nằm trong khoảng này
+  tienDoThap:      50,   // %: sắp đến hạn mà tiến độ dưới mức này thì cảnh báo sớm
+  quaHanLau:       7,    // ngày: quá hạn lâu hơn mức này thì nâng mức cảnh báo
+  chanLau:         5,    // ngày: bị chặn lâu hơn mức này thì nhắc
+  dangLam0SauNgay: 2     // ngày: bắt tay làm đã lâu mà tiến độ vẫn 0%
+};
+
+/** Ba mức, vẽ theo thứ tự này. Khớp với class .alert red/orange/yellow sẵn có. */
+const ALERT_SEV = {
+  do:   { tone: 'red',    label: 'Quá hạn',         ic: '!' },
+  cam:  { tone: 'orange', label: 'Sắp đến hạn',     ic: '◷' },
+  vang: { tone: 'yellow', label: 'Thiếu & lệch thông tin', ic: '?' }
+};
+
+/** Nhãn ô dùng trong câu "cần điền ..." — nói tên ô như người dùng thấy trên màn hình. */
+const FIELD_LABEL = {
+  delayTag: 'Nguyên nhân trễ', blockedReason: 'Lý do bị chặn', progress: 'Tiến độ',
+  status: 'Trạng thái', act: 'Giờ thực tế', pic: 'Đầu mối (PIC)', due: 'Hạn',
+  obj: 'Kế hoạch', est: 'Ước lượng giờ'
+};
+
+/* Ô mà hygieneMiss() báo thiếu, quy về đúng tên trường trong mã để hỏi canEditField. */
+const HYGIENE_FIELD = {
+  'PIC': 'pic', 'hạn': 'due', 'nội dung kế hoạch': 'obj', 'ước lượng giờ': 'est'
+};
+
+/** Một luật: điều kiện + mức + câu chữ. `field` rỗng nghĩa là nhắc thuần, không ô nào để điền. */
+const ALERT_RULES = [
+  /* ---- Nhóm 1: quá hạn ---- */
+  { ma: 'qua_han_chua_ly_do', sev: 'do', field: 'delayTag',
+    khi: t => isOverdue(t) && !t.delayTag,
+    chu: t => `Quá hạn ${overdueDays(t)} ngày mà chưa ghi nguyên nhân trễ.` },
+  /* Chỉ bắn khi ĐÃ ghi nguyên nhân: chưa ghi thì luật trên đã nói rồi, và câu đó
+     còn nói rõ phải làm gì. Hai dòng gần giống nhau trên cùng một việc chỉ làm số
+     trên chuông phồng lên mà không thêm thông tin nào. */
+  { ma: 'qua_han_lau', sev: 'do', field: null,
+    khi: t => overdueDays(t) > ALERT_CFG.quaHanLau && !!t.delayTag,
+    chu: t => `Đã ghi nguyên nhân nhưng vẫn quá hạn ${overdueDays(t)} ngày.` },
+  { ma: 'chan_chua_ly_do', sev: 'do', field: 'blockedReason',
+    khi: t => t.status === 'blocked' && !t.blockedReason,
+    chu: () => 'Đang bị chặn mà không ghi lý do — không ai gỡ giúp được.' },
+  { ma: 'chan_lau', sev: 'do', field: null,
+    khi: t => t.status === 'blocked' && !!t.blockedReason
+              && t.blockedSince && diffD(t.blockedSince, TODAY) > ALERT_CFG.chanLau,
+    chu: t => `Bị chặn ${diffD(t.blockedSince, TODAY)} ngày rồi, vẫn chưa gỡ được.` },
+
+  /* ---- Nhóm 2: sắp đến hạn ----
+     Ba luật này loại trừ nhau theo tiến độ, để mỗi việc chỉ ra ĐÚNG MỘT dòng.
+     Tiến độ còn thấp thì câu "tiến độ mới x%" vừa gấp hơn vừa nói rõ phải làm gì,
+     nên nó thay cho hai câu nhắc suông kia. */
+  { ma: 'sap_han_tien_do_thap', sev: 'cam', field: 'progress',
+    khi: t => isOpen(t) && t.due && t.due >= TODAY && diffD(TODAY, t.due) <= ALERT_CFG.sapDenHan
+              && (t.progress || 0) < ALERT_CFG.tienDoThap,
+    chu: t => t.due === TODAY
+      ? `Hạn hôm nay mà tiến độ mới ${t.progress || 0}%.`
+      : `Còn ${diffD(TODAY, t.due)} ngày nữa đến hạn, tiến độ mới ${t.progress || 0}%.` },
+  { ma: 'han_hom_nay', sev: 'cam', field: null,
+    khi: t => isOpen(t) && t.due === TODAY && (t.progress || 0) >= ALERT_CFG.tienDoThap,
+    chu: () => 'Hạn là hôm nay.' },
+  { ma: 'sap_den_han', sev: 'cam', field: null,
+    khi: t => isOpen(t) && t.due && t.due > TODAY && diffD(TODAY, t.due) <= ALERT_CFG.sapDenHan
+              && (t.progress || 0) >= ALERT_CFG.tienDoThap,
+    chu: t => `Còn ${diffD(TODAY, t.due)} ngày nữa đến hạn.` },
+
+  /* ---- Nhóm 3: thiếu / lệch thông tin ----
+     'thieu_thong_tin' KHÔNG nằm ở đây: nó đẻ ra một dòng cho MỖI ô còn trống,
+     nên xử lý riêng ở dưới chứ không vừa khuôn một-luật-một-dòng này. */
+  { ma: 'dang_lam_0', sev: 'vang', field: 'progress',
+    khi: t => t.status === 'in_progress' && (t.progress || 0) === 0
+              && t.started && diffD(t.started, TODAY) > ALERT_CFG.dangLam0SauNgay,
+    chu: t => `Bắt tay làm ${diffD(t.started, TODAY)} ngày rồi mà tiến độ vẫn 0%.` },
+  { ma: 'xong_100_chua_done', sev: 'vang', field: 'status',
+    khi: t => (t.progress || 0) === 100 && t.status !== 'done' && t.status !== 'cancelled',
+    chu: () => 'Tiến độ 100% nhưng trạng thái chưa chuyển sang Xong.' },
+  { ma: 'done_chua_gio', sev: 'vang', field: 'act',
+    khi: t => isDone(t) && t.act == null,
+    chu: () => 'Đã xong nhưng chưa điền giờ thực tế.' }
+];
+
+/**
+ * Nhắc việc của NGƯỜI ĐANG ĐĂNG NHẬP.
+ * Hàm thuần: không đụng DOM, không ghi gì — để kiểm thử gọi thẳng được.
+ * @param {object} M kết quả computeMetrics(), dùng lại M.live thay vì duyệt lại.
+ */
+function computeAlerts(M) {
+  const rong = { items: [], n: 0, theoNhom: { do: [], cam: [], vang: [] } };
+  if (!session || !ME) return rong;
+
+  const items = [];
+  /* M.live đã bỏ việc đã xoá và việc đã huỷ, và đã trong phạm vi phòng của mình. */
+  M.live.forEach(t => {
+    /* Luật phạm vi 1: chỉ việc mình là PIC. */
+    if (t.pic !== ME) return;
+    ALERT_RULES.forEach(r => {
+      if (!r.khi(t)) return;
+      /* Luật phạm vi 2: ô nào mình không sửa được thì không nhắc. */
+      if (r.field && !canEditField(t, r.field)) return;
+      items.push({ ma: r.ma, sev: r.sev, task: t, field: r.field, chu: r.chu(t) });
+    });
+
+    /* thieu_thong_tin: một dòng cho MỖI ô còn trống, và chỉ những ô mình sửa được.
+       Với nhân viên thì vòng này luôn ra rỗng — cả 4 ô đều ngoài EMP_FIELDS. */
+    hygieneMiss(t).forEach(nhan => {
+      const f = HYGIENE_FIELD[nhan];
+      if (!f || !canEditField(t, f)) return;
+      items.push({ ma: 'thieu_thong_tin', sev: 'vang', task: t, field: f,
+                   chu: `Chưa điền ${FIELD_LABEL[f] || nhan}.` });
+    });
+  });
+
+  /* Ngoại lệ phạm vi: việc chưa có PIC thì không ai là PIC của nó. Báo cho người
+     gán được PIC, nếu không nó nằm im mãi — đúng lúc cần chú ý nhất. */
+  if (isBoss()) {
+    M.live.forEach(t => {
+      if (t.pic || !isOpen(t)) return;
+      items.push({ ma: 'thieu_pic', sev: 'vang', task: t, field: 'pic',
+                   chu: 'Việc chưa gán cho ai — chỉ bạn gán được.' });
+    });
+  }
+
+  /* Việc gấp lên trước; cùng mức thì việc nào trễ nhiều hơn / đến hạn sớm hơn lên trước. */
+  const thuTuSev = { do: 0, cam: 1, vang: 2 };
+  items.sort((a, b) => (thuTuSev[a.sev] - thuTuSev[b.sev])
+    || (overdueDays(b.task) - overdueDays(a.task))
+    || String(a.task.due || '9999').localeCompare(String(b.task.due || '9999')));
+
+  const theoNhom = { do: [], cam: [], vang: [] };
+  items.forEach(x => theoNhom[x.sev].push(x));
+  return { items, n: items.length, theoNhom };
+}
+
+/* =========================================================================
    SVG — tự vẽ, không thư viện chart
    ========================================================================= */
 const PAL = ['#00702A', '#77AC82', '#A07A58', '#003767', '#A7C8AD', '#434C58'];
@@ -1788,6 +1942,124 @@ function setView(v, fromTab) {
   renderAll();
 }
 
+/* =========================================================================
+   NHẮC VIỆC — phần vẽ. Luật và phạm vi nằm ở computeAlerts(), không nằm đây.
+   ========================================================================= */
+let bellOpen = false;      // panel chuông đang mở?
+let sideId   = null;       // id việc đang hiện ở card gọn bên cạnh
+
+/** Số trên chuông. Bằng 0 thì ẩn hẳn, không hiện số 0. */
+function renderBell(A) {
+  const el = $('#bellCnt'), btn = $('#btnBell');
+  if (!el || !btn) return;
+  el.textContent = A.n > 99 ? '99+' : String(A.n);
+  el.hidden = A.n === 0;
+  btn.title = A.n ? `${A.n} việc cần bạn xử lý` : 'Không có nhắc việc nào';
+  if (bellOpen) renderBellPanel(A);
+}
+
+const MOI_NHOM_TOI_DA = 5;   // panel là chỗ liếc nhanh, không phải chỗ đọc danh sách dài
+
+function renderBellPanel(A) {
+  const p = $('#bellPanel');
+  if (!p) return;
+  if (!A.n) {
+    p.innerHTML = `<div class="bh">Nhắc việc</div>
+      <div class="empty">Không có việc nào cần bạn xử lý.<br>Mọi thứ đang đúng hạn và đủ thông tin.</div>`;
+    return;
+  }
+  let h = `<div class="bh">Nhắc việc<span class="sp"></span>
+    <span class="tag">${A.n} mục</span></div>`;
+  ['do', 'cam', 'vang'].forEach(k => {
+    const ds = A.theoNhom[k];
+    if (!ds.length) return;
+    const S = ALERT_SEV[k];
+    h += `<div class="bsec">${esc(S.label)} · ${ds.length}</div>`;
+    ds.slice(0, MOI_NHOM_TOI_DA).forEach(x => {
+      h += `<button type="button" class="alert ${S.tone}" data-alert="${esc(x.task.id)}" data-ma="${esc(x.ma)}">
+        <span class="ic">${S.ic}</span>
+        <div><span class="nm">${esc(x.task.title)}</span>
+        <span class="d">${esc(x.chu)}</span></div></button>`;
+    });
+    /* Còn dư thì KHÔNG nhồi hết vào popup — đẩy sang Bảng việc, chỗ đọc được tử tế. */
+    if (ds.length > MOI_NHOM_TOI_DA)
+      h += `<button type="button" class="more" data-bellmore="${esc(k)}">
+        Còn ${ds.length - MOI_NHOM_TOI_DA} mục nữa — xem trong Bảng việc →</button>`;
+  });
+  p.innerHTML = h;
+}
+
+function toggleBell(mo) {
+  bellOpen = mo === undefined ? !bellOpen : !!mo;
+  const p = $('#bellPanel'), b = $('#btnBell');
+  if (!p || !b) return;
+  p.hidden = !bellOpen;
+  b.setAttribute('aria-expanded', String(bellOpen));
+  if (bellOpen) renderBellPanel(computeAlerts(computeMetrics()));
+}
+
+/** Card gọn bên phải. CHỈ XEM — muốn sửa thì bấm "Mở việc". */
+function openSide(id) {
+  sideId = id;
+  renderSide();
+}
+function closeSide() {
+  sideId = null;
+  const el = $('#sideCard');
+  if (el) { el.hidden = true; el.innerHTML = ''; }
+}
+/** @param {object} [A] kết quả computeAlerts; bỏ trống thì tự tính. Người gọi nào
+ *  đã có sẵn thì truyền vào — mỗi lần vẽ gọi computeMetrics() ba lần là phí. */
+function renderSide(A) {
+  const el = $('#sideCard');
+  if (!el) return;
+  const t = sideId ? taskOf(sideId) : null;
+  /* Việc biến mất (bị xoá, người khác đổi) thì đóng card chứ đừng hiện khung rỗng. */
+  if (!t) { closeSide(); return; }
+
+  A = A || computeAlerts(computeMetrics());
+  const cua = A.items.filter(x => x.task.id === t.id);
+  const who = personOf(t.pic);
+  const od = overdueDays(t);
+
+  const dong = (k, v) => `<div class="scrow"><span class="k">${esc(k)}</span><span class="v">${v}</span></div>`;
+  el.innerHTML = `
+    <div class="sch">
+      <h2>${esc(t.title)}</h2>
+      <button class="iconbtn" id="sideClose" aria-label="Đóng">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="scode">${esc(t.code || '')}</div>
+
+    ${cua.length ? `<div style="margin:11px 0 3px">${cua.map(x => {
+      const S = ALERT_SEV[x.sev];
+      return `<div class="alert ${S.tone}" style="margin-bottom:6px">
+        <span class="ic">${S.ic}</span>
+        <div>${esc(x.chu)}${x.field ? `<div class="d">Cần điền: <b>${esc(FIELD_LABEL[x.field] || x.field)}</b></div>` : ''}</div>
+      </div>`;
+    }).join('')}</div>` : ''}
+
+    ${dong('Trạng thái', esc(STATUS[t.status] ? STATUS[t.status].label : t.status))}
+    ${dong('Đầu mối', who ? esc(who.name) : '<span class="muted">chưa gán</span>')}
+    ${dong('Hạn', t.due ? esc(viDate(t.due)) + (od ? ` <b style="color:var(--rose)">trễ ${od} ngày</b>` : '')
+                        : '<span class="muted">chưa đặt</span>')}
+    ${dong('Tiến độ', (t.progress || 0) + '%')}
+    ${t.est != null ? dong('Ước lượng', t.est + ' giờ') : ''}
+    ${t.act != null ? dong('Giờ thực tế', t.act + ' giờ') : ''}
+    ${t.blockedReason ? dong('Lý do bị chặn', esc(t.blockedReason)) : ''}
+    ${t.delayTag ? dong('Nguyên nhân trễ', esc(DELAY_TAGS[t.delayTag] || t.delayTag)) : ''}
+
+    <div class="scfoot">
+      <button class="btn" id="sideOpen">Mở việc</button>
+    </div>`;
+  el.hidden = false;
+  $('#sideClose').addEventListener('click', closeSide);
+  /* Card này chỉ để xem. Sửa thì dùng đúng hộp sửa sẵn có — không dựng biểu mẫu
+     thứ hai, vì hai biểu mẫu cho cùng một việc là hai chỗ phải nhớ sửa song song. */
+  $('#sideOpen').addEventListener('click', () => openModal(t.id));
+}
+
 function greeting() {
   const h = new Date().getHours();
   const me = personOf(ME);
@@ -1815,6 +2087,11 @@ function renderChrome(M) {
   $('#hello').textContent = greeting();
   $('#cntTable').textContent = M.open.length;
   $('#cntKanban').textContent = M.wipTotal;
+  /* Chuông và card gọn vẽ lại cùng mọi thứ khác: sửa xong một việc là cái nhắc
+     tự biến mất, không cần cơ chế "đánh dấu đã đọc" nào. */
+  const A = computeAlerts(M);
+  renderBell(A);
+  if (sideId) renderSide(A);
   $('#todayPill').innerHTML = `${IC.cal.replace('<svg', '<svg width="14" height="14"')}<span>${viDate(TODAY)}</span>`;
 }
 
@@ -1954,6 +2231,7 @@ async function logout() {
   session = null; ME = null;
   people = []; objectives = []; tasks = []; activity = [];   // không để dữ liệu phòng nằm lại sau khi đăng xuất
   dashPic = ''; mDepSel = [];                                // kể cả bộ lọc: id người của phòng cũ không được sống sang phiên sau
+  toggleBell(false); closeSide();                            // và nhắc việc của người cũ không được nằm lại trên màn hình
   $('#log').classList.remove('on');
   if (sb) { try { await sb.auth.signOut(); } catch (e) { log('Đăng xuất Supabase lỗi: ' + errText(e), 'err'); } }
   showLogin('Đã đăng xuất. Đăng nhập lại để tiếp tục.');
@@ -2230,6 +2508,38 @@ document.addEventListener('click', e => {
   if (op && !e.target.closest('select')) { openModal(op.dataset.open); return; }
 });
 
+/* ---- Chuông nhắc việc ----
+   Dùng capture để chạy TRƯỚC bộ xử lý click chung ở trên: trong panel có thẻ
+   .alert mang data-alert, mà bộ kia lại bắt [data-open] — để lọt xuống đó là
+   hành vi chồng chéo khó lần. */
+document.addEventListener('click', e => {
+  if (e.target.closest('#btnBell')) { e.stopPropagation(); toggleBell(); return; }
+
+  const dong = e.target.closest('[data-alert]');
+  if (dong) {
+    e.stopPropagation();
+    openSide(dong.dataset.alert);   // card gọn, mở SONG SONG, không che tab đang xem
+    toggleBell(false);
+    return;
+  }
+
+  const them = e.target.closest('[data-bellmore]');
+  if (them) {
+    e.stopPropagation();
+    /* Danh sách dài thì đọc ở Bảng việc, không nhồi vào popup. Lọc sẵn về việc
+       của mình, và nếu là nhóm quá hạn thì bật luôn ô "chỉ việc trễ hạn". */
+    $('#fPic').value = ME; $('#fOpen').checked = true;
+    $('#fLate').checked = them.dataset.bellmore === 'do';
+    toggleBell(false);
+    setView('table');
+    return;
+  }
+
+  /* Bấm ra ngoài thì đóng panel. Card gọn thì KHÔNG tự đóng — nó là chỗ để vừa
+     đọc vừa làm việc khác, đóng lén là mất chỗ đang xem. */
+  if (bellOpen && !e.target.closest('#bellPanel')) toggleBell(false);
+}, true);
+
 document.addEventListener('change', e => {
   if (e.target.matches('[data-pf], [data-of]')) editMaster(e.target);
 });
@@ -2254,7 +2564,14 @@ document.addEventListener('keydown', e => {
     return;
   }
   const open = $('#modal').classList.contains('on');
-  if (e.key === 'Escape') { if (open) closeModal(true); return; }
+  /* Escape gỡ từng lớp một, từ trên xuống: panel chuông → card gọn → hộp sửa.
+     Đóng hết cùng lúc thì người ta mất luôn cái đang đọc mà không định đóng. */
+  if (e.key === 'Escape') {
+    if (bellOpen) { toggleBell(false); return; }
+    if (open) { closeModal(true); return; }
+    if (sideId) { closeSide(); return; }
+    return;
+  }
   if (open && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveModal(); return; }
   if (open && e.key === 'Enter' && e.target.id === 'mTitle') { e.preventDefault(); saveModal(); return; }
   if (open) return;

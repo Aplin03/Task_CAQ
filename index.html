@@ -367,6 +367,66 @@ select.ctl{appearance:none;padding-right:28px;
 .alert.green .ic{background:#D3EFDB}
 
 /* ======================================================================
+   NHẮC VIỆC — chuông góc phải, panel thả xuống, và card gọn cột thứ ba
+   ====================================================================== */
+.bellwrap{position:relative;flex:none}
+/* Chuong KHONG dung duoc mau .iconbtn mac dinh. Mau do la --faint (#AEB6C2),
+   o thanh ben no nam canh chu nen con doc duoc; dung mot minh tren nen sang
+   #F7F8FA thi ti le tuong phan chi khoang 2:1 — duoi nguong 3:1 ma WCAG doi
+   cho bieu tuong, va thuc te chup anh len thi chi thay moi con so do lo lung.
+   Nen cho no khuon giong .btn.ghost: co vien, co nen trang, bieu tuong mau
+   --fg-2. Vua nhin ra la cai nut bam duoc, vua dong bo voi cac nut khac o
+   hang tren. */
+.iconbtn.bell{position:relative;width:34px;height:34px;border-radius:var(--r-sm);
+  background:var(--card);color:var(--fg-2);border:1px solid var(--line);box-shadow:var(--sh-sm)}
+.iconbtn.bell:hover{background:var(--card);border-color:var(--line-2);color:var(--fg)}
+/* So tren chuong. Chi hien khi > 0 (JS gan/bo thuoc tinh hidden).
+   Vi tri phai tinh, khong uoc chung: badge cao 15px + 2px vien moi ben = 19px.
+   Dat o top:-7 thi mep duoi badge nam o y=12, con bieu tuong 18px trong nut
+   34px bat dau o y=8 — nen badge chi liem goc tren-phai cua chuong, cho do
+   trong. Ban dau badge 21px dat o top:-5 tren nut 32px: mep duoi roi dung
+   giua nut, phu kin nua tren bieu tuong, chup anh len chi thay moi so do.
+   Vien badge mau --card (trang) chu khong phai --panel, vi nut nen trang. */
+.bellcnt{position:absolute;top:-7px;right:-7px;min-width:15px;height:15px;padding:0 3px;
+  border-radius:999px;background:#E11D48;color:#fff;font-size:10px;font-weight:700;
+  line-height:15px;text-align:center;border:2px solid var(--card);box-sizing:content-box}
+.bellcnt[hidden]{display:none}
+
+.bellpanel{position:absolute;top:calc(100% + 8px);right:0;z-index:60;width:392px;max-width:92vw;
+  max-height:min(70vh,560px);overflow:auto;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--r-lg);box-shadow:var(--sh-lg);padding:10px}
+.bellpanel[hidden]{display:none}
+.bellpanel .bh{display:flex;align-items:center;gap:8px;padding:2px 4px 9px;font-size:13px;font-weight:650}
+.bellpanel .bh .sp{flex:1}
+.bellpanel .bsec{font-size:10.5px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);
+  font-weight:700;padding:9px 4px 5px}
+.bellpanel .alert{width:100%;text-align:left;cursor:pointer;margin-bottom:6px}
+.bellpanel .alert:hover{filter:brightness(.985)}
+.bellpanel .alert .nm{font-weight:650;display:block}
+.bellpanel .alert .d{margin-top:1px}
+.bellpanel .more{display:block;width:100%;text-align:left;padding:4px 6px 8px;font-size:12px;
+  color:var(--brand);font-weight:600}
+.bellpanel .empty{padding:22px 10px 26px;text-align:center;color:var(--muted);font-size:12.5px}
+
+#sideCard{width:328px;flex:none;overflow:auto;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--r-lg);box-shadow:var(--sh-sm);padding:14px 15px}
+#sideCard[hidden]{display:none}
+#sideCard .sch{display:flex;align-items:flex-start;gap:8px;margin-bottom:10px}
+#sideCard .sch h2{margin:0;font-size:14px;font-weight:650;line-height:1.3;flex:1;min-width:0}
+#sideCard .scode{font-size:11.5px;color:var(--muted);font-family:"Cascadia Mono",Consolas,ui-monospace,monospace}
+#sideCard .scrow{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+#sideCard .scrow .k{width:104px;flex:none;color:var(--muted)}
+#sideCard .scrow .v{flex:1;min-width:0;word-break:break-word}
+#sideCard .scfoot{margin-top:12px;display:flex;gap:8px}
+
+/* Màn hẹp: chen thêm một cột nữa thì #content bị bóp còn vài trăm pixel, đọc
+   không nổi. Dưới ngưỡng này cho card nổi lên như ngăn kéo bên phải. */
+@media (max-width:1200px){
+  #sideCard{position:fixed;top:8px;right:8px;bottom:8px;width:min(360px,calc(100vw - 16px));
+    z-index:55;box-shadow:0 12px 40px rgba(16,24,40,.22)}
+}
+
+/* ======================================================================
    BẢNG
    ====================================================================== */
 .tblwrap{overflow:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--card);box-shadow:var(--sh-sm)}
@@ -768,6 +828,18 @@ table.tbl tr.dim td{opacity:.52}
         <button class="btn" id="btnNew">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           Việc mới</button>
+
+        <!-- Chuông nhắc việc, góc phải trên cùng. Bọc trong .bellwrap để panel thả
+             xuống neo theo nút chứ không theo cả hàng. -->
+        <div class="bellwrap">
+          <button class="iconbtn bell" id="btnBell" aria-haspopup="true" aria-expanded="false"
+                  aria-controls="bellPanel" title="Nhắc việc" aria-label="Nhắc việc">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8.5a6 6 0 10-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M13.7 20a2 2 0 01-3.4 0"/></svg>
+            <!-- Số 0 thì KHÔNG hiện: bắt người ta đọc một con số 0 là làm phiền vô ích. -->
+            <span class="bellcnt" id="bellCnt" hidden></span>
+          </button>
+          <div class="bellpanel" id="bellPanel" role="dialog" aria-label="Nhắc việc" hidden></div>
+        </div>
       </div>
     </div>
 
@@ -965,6 +1037,11 @@ table.tbl tr.dim td{opacity:.52}
       <div id="log" role="log" aria-live="polite"></div>
     </div>
   </div>
+
+  <!-- Card gọn, mở SONG SONG với tab đang xem chứ không che lên nó: đây là cột
+       thứ ba của #shell, cạnh #main. Chỉ để XEM — muốn sửa thì bấm "Mở việc",
+       nó bật đúng hộp sửa sẵn có, không nhân đôi biểu mẫu ra hai chỗ. -->
+  <aside id="sideCard" hidden aria-label="Chi tiết việc cần xử lý"></aside>
 </div>
 
 <!-- ================= MODAL tạo / sửa việc ================= -->
