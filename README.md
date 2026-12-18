@@ -17,18 +17,19 @@ start.cmd                            # mở http://localhost:8779
 `url` và `anonKey` lấy ở Supabase → **Project Settings → API**.
 
 > **Phải mở qua `start.cmd`. Double-click thẳng vào `index.html` sẽ không chạy.**
-> Trang nạp thư viện `supabase-js` từ CDN, mà trình duyệt chặn nạp module từ `file://`
-> (CORS, origin `null`). Mở sai cách thì màn đăng nhập báo "Không tải được thư viện Supabase"
-> và nói luôn cách sửa. Không có `config.js` thì báo "Thiếu cấu hình" — cả hai trường hợp đều
-> khoá ô nhập, không để ai gõ mật khẩu vào một màn hình chắc chắn không nhận.
+> Trình duyệt chặn đọc file cạnh trang khi mở bằng `file://` (CORS, origin `null`), nên
+> `config.js` và `vendor/supabase-js.js` đều không tới nơi. Mở sai cách thì màn đăng nhập nói
+> rõ phải làm gì; không có `config.js` thì báo "Thiếu cấu hình". Cả hai trường hợp đều khoá ô
+> nhập, không để ai gõ mật khẩu vào một màn hình chắc chắn không nhận.
 
 > **`config.js` nằm trong `.gitignore`, cố ý.** anon key không phải mật khẩu — trình duyệt nào
 > cũng thấy nó — nhưng thứ duy nhất đứng giữa người cầm key và dữ liệu của phòng là RLS. Repo
 > này công khai, nên nguyên tắc là: **chỉ điền key sau khi `db/rls-tests.sql` xanh hết 11 khối.**
 
-> **Không có mạng thì không chạy được, và không còn đường lui.** Trước đây bản demo offline gánh
-> việc đó; nay nó đã bị gỡ. Cần trình bày khi không có mạng thì phải lấy lại bản demo từ lịch sử
-> git (commit trước `26ab4cf`), không phải từ file hiện tại.
+> **Không có mạng thì không chạy được, và không còn đường lui.** Thư viện nay nằm trong repo nên
+> không cần mạng để nạp, nhưng dữ liệu vẫn ở Supabase. Trước đây bản demo offline gánh việc đó;
+> nay nó đã bị gỡ. Cần trình bày khi không có mạng thì phải lấy lại bản demo từ lịch sử git
+> (commit trước `26ab4cf`), không phải từ file hiện tại.
 
 ### Kiểm thử
 
@@ -41,11 +42,11 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 55 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 57 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
-`test-build.cmd` — 26 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
+`test-build.cmd` — 37 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
 riêng: `test.cmd` tự viết `config.js` của riêng nó rồi xoá đi, nên cái `config.js` **thật sự được
 deploy** — cái do `build.js` sinh từ biến môi trường — không hề được trình duyệt nào đọc thử. Bộ
 này chạy `build.js` với key giả (đúng hình dạng JWT, `role = anon`, không gọi mạng), phục vụ
@@ -83,6 +84,44 @@ Hai thứ còn chưa nối:
   `service_role` key — thứ tuyệt đối không được có mặt trong trình duyệt. Nó nằm ở Edge Function
   `supabase/functions/admin-create-user`, **chưa triển khai**.
 - **Xoá việc** chưa có trên giao diện (lược đồ dùng xoá mềm `deleted`). Hiện chỉ chuyển sang *Đã huỷ*.
+
+## Thư viện ngoài & CSP
+
+Thư viện `supabase-js` **nằm trong repo**, không tải từ CDN: [`vendor/supabase-js.js`](vendor/supabase-js.js),
+ghim cứng **2.120.1**, giống từng byte với tarball npm chính chủ. Nguồn gốc, cả hai hash và cách
+nâng cấp: [`vendor/README.md`](vendor/README.md).
+
+Trước đây `index.html` làm thế này:
+
+```js
+await import('https://esm.sh/@supabase/supabase-js@2');
+```
+
+Ba vấn đề cộng lại: `@2` là một **dải** chứ không phải một bản, nên hôm nay và tuần sau có thể là
+hai file khác nhau; **không có SRI, không có CSP**, trình duyệt nhận gì thì chạy nấy; và đoạn mã
+đó chạy **trên chính trang có ô mật khẩu**. esm.sh bị chiếm là mật khẩu nhân viên có thể bị lấy —
+RLS không cứu được, vì kẻ tấn công sẽ có đúng token đăng nhập thật. Thêm nữa, esm.sh sập là app
+chết.
+
+Kèm theo đó, [`vercel.json`](vercel.json) đặt CSP:
+
+```
+default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co;
+base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+```
+
+Hai dòng quan trọng nhất: `script-src 'self'` — không trang nào ngoài chính nó nạp nổi mã vào
+đây; `connect-src` — kể cả có lỗ hổng, dữ liệu cũng không gửi đi đâu khác được ngoài Supabase.
+
+> **`'unsafe-inline'` vẫn còn, và đó là điểm yếu còn lại.** Toàn bộ app là một thẻ `<script>`
+> nội tuyến duy nhất; bỏ `'unsafe-inline'` thì phải tách khối đó ra file riêng. Chưa làm. Nó
+> **không** làm hỏng mục tiêu chính ở đây — chặn mã của bên thứ ba — nhưng nó làm CSP yếu đi
+> trước XSS.
+
+`connect-src` dùng `https://*.supabase.co` chứ không ghi thẳng mã project, để mã project không
+phải nằm trong repo công khai. Nới một chút so với ghi đích danh, nhưng vẫn chặn đúng thứ cần
+chặn: gửi dữ liệu sang tên miền của kẻ tấn công.
 
 ## Logo
 
@@ -135,7 +174,7 @@ còn deploy ra một trang trắng báo "Thiếu cấu hình" thì phải có ng
 
 ### `build.js` làm đúng hai việc
 
-1. Chép **đúng** `index.html`, `logo.png`, `favicon.png` vào `public/`. Repo còn có `db/*.sql`,
+1. Chép **đúng** `index.html`, `logo.png`, `favicon.png`, `vendor/supabase-js.js` vào `public/`. Repo còn có `db/*.sql`,
    `test/`, `supabase/`, `*.cmd` — không việc gì phải phục vụ chúng qua web, dù repo vốn đã công
    khai. Thêm file mới cho giao diện thì **nhớ thêm vào mảng `COPY`** trong `build.js`, nếu không
    bản deploy sẽ thiếu file mà máy mình vẫn chạy ngon, vì ở máy file nằm ngay cạnh `index.html`
@@ -469,19 +508,21 @@ Trạng thái GĐ 3:
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 55/55 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 57/57 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
 | Đăng nhập thật + ghi thật về Postgres | ✅ đã chạy được |
 | Bước build cho Vercel (`build.js` + `vercel.json`) | ✅ xong |
-| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 26/26 đạt |
-| Deploy lên Vercel | ⬜ chưa — xem mục [Deploy lên Vercel](#deploy-lên-vercel) |
+| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 37/37 đạt |
+| Deploy lên Vercel | ✅ xong — https://quanlycongvieccaq.vercel.app |
+| Gỡ phụ thuộc CDN, ghim `supabase-js` vào repo | ✅ xong — 2.120.1, hash đối chiếu được |
+| CSP chặn script bên ngoài | ✅ xong — đã kiểm là **chặn thật**, không chỉ có header |
 
 Việc kế tiếp, theo đúng thứ tự:
 
 1. **Dọn 6 việc mẫu `T-001…T-006` khỏi database.** Project này nay là database **chạy thật** của phòng, mà 6 việc đó là dữ liệu bịa của `db/seed-dev.sql`. Chạy [`db/patch-02-don-seed.sql`](db/patch-02-don-seed.sql) trong SQL Editor — **mặc định file chỉ báo cáo, không xoá gì**; muốn xoá thật thì sửa `'KHONG'` → `'XOA THAT'` ở ngay đầu file. File không đụng vào bảng `people` (2 dòng đó là nhân sự thật).
-2. **Deploy lên Vercel** theo mục [Deploy lên Vercel](#deploy-lên-vercel): Build Command `node build.js`, Output Directory `public`, cộng hai biến `SUPABASE_URL` / `SUPABASE_ANON_KEY`. Xong thì thêm domain vào Supabase → Authentication → URL Configuration.
+2. **Supabase → Authentication → URL Configuration**: đặt Site URL `https://quanlycongvieccaq.vercel.app` và thêm vào Redirect URLs. Chưa làm thì đăng nhập mật khẩu vẫn chạy, nhưng mọi luồng cần email sẽ trỏ về `localhost`.
 3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật.
 4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối".
 5. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết thêm quyền đọc tên phòng/khối. Không còn gấp sau khi đã tắt tự đăng ký, nhưng vẫn nên làm.

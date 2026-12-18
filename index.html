@@ -640,7 +640,7 @@ table.tbl tr.dim td{opacity:.52}
       <img class="logo" src="logo.png" alt="CAQ" width="360" height="134">
       <span>
         <b id="loginTitle">TaskBoard</b>
-        <small>Đăng nhập bằng email công ty</small>
+        <small>Web quản lý công việc nội bộ Khối Cây Ăn Quả</small>
       </span>
     </div>
     <div class="body">
@@ -655,11 +655,10 @@ table.tbl tr.dim td{opacity:.52}
       </div>
       <button class="btn" id="btnLogin">Đăng nhập</button>
     </div>
-    <div class="warn">
-      Mật khẩu do <b>Supabase Auth</b> giữ (đã băm) — trang này không so mật khẩu và không
-      giữ bản sao nào. Việc nào bạn thấy, cột nào bạn sửa được là do <b>RLS ở Postgres</b>
-      quyết định, không phải do JavaScript trong trang. Chưa có tài khoản thì nhờ trưởng phòng cấp.
-    </div>
+    <!-- Để TRỐNG và ẩn. Khung này không phải chỗ giải thích; nó là chỗ deadEnd()
+         ghi thông báo khi app không khởi động được. Xoá hẳn thẻ là deadEnd() mất
+         chỗ ghi và lỗi sẽ im lặng. -->
+    <div class="warn" hidden></div>
   </div>
 </div>
 
@@ -742,7 +741,7 @@ table.tbl tr.dim td{opacity:.52}
           <button data-tab="mine">Việc của tôi</button>
         </div>
         <span class="hsep"></span>
-        <button class="ctl" id="btnReset" title="Đọc lại dữ liệu từ Postgres">
+        <button class="ctl" id="btnReset" title="Đọc lại dữ liệu mới nhất">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v6h-6"/></svg>
           Làm tươi</button>
         <span class="sp"></span>
@@ -931,7 +930,7 @@ table.tbl tr.dim td{opacity:.52}
         <span>Nhật ký thao tác</span>
         <span class="sp"></span>
         <span id="logLast" class="mono"></span>
-        <span id="statusPill" class="tag">Dữ liệu thật · Supabase</span>
+        <span id="statusPill" class="tag"></span>
       </div>
       <div id="log" role="log" aria-live="polite"></div>
     </div>
@@ -991,6 +990,13 @@ table.tbl tr.dim td{opacity:.52}
 </div>
 
 <div id="toasts" aria-live="polite"></div>
+
+<!-- Thư viện Supabase, nằm NGAY TRONG REPO chứ không tải từ CDN. Bản UMD chính
+     chủ, ghim cứng 2.120.1, giống từng byte với tarball npm — xem vendor/README.md
+     để biết nguồn gốc và cách đối chiếu hash.
+     Đây là script cổ điển: nó gán biến toàn cục `supabase`, KHÔNG export gì cả,
+     nên `import()` sẽ trả về rỗng. Phải nạp bằng thẻ <script> như thế này. -->
+<script src="vendor/supabase-js.js"></script>
 
 <!-- Cấu hình kết nối của riêng từng máy: url + anonKey. KHÔNG nằm trong repo
      (xem .gitignore); mẫu ở config.example.js. Phải nạp TRƯỚC script dưới, vì
@@ -2609,7 +2615,7 @@ async function editMaster(el) {
     }
     const { data, error } = await sb.from('people')
       .update({ [PERSON_COL[f]]: val }).eq('id', p.id).select(PERSON_COLS).single();
-    if (error || !data) { await writeFailed(`Sửa ${f} của ${p.name}`, error || new Error('database không trả về dòng nào — nhiều khả năng RLS chặn.')); return; }
+    if (error || !data) { await writeFailed(`Sửa ${f} của ${p.name}`, error || new Error('bạn không có quyền sửa mục này.')); return; }
     const i = people.findIndex(x => x.id === p.id);
     if (i >= 0) people[i] = mapPerson(data);
 
@@ -2627,7 +2633,7 @@ async function editMaster(el) {
     }
     const { data, error } = await sb.from('objectives')
       .update({ [OBJ_COL[f]]: val }).eq('id', o.id).select(OBJ_COLS).single();
-    if (error || !data) { await writeFailed(`Sửa ${f} của "${o.name}"`, error || new Error('database không trả về dòng nào — nhiều khả năng RLS chặn.')); return; }
+    if (error || !data) { await writeFailed(`Sửa ${f} của "${o.name}"`, error || new Error('bạn không có quyền sửa mục này.')); return; }
     const i = objectives.findIndex(x => x.id === o.id);
     if (i >= 0) objectives[i] = mapObj(data);
 
@@ -2781,7 +2787,7 @@ async function doLogin() {
   const fail = m => { $('#errLogin').textContent = m; $('#lpw').value = ''; $('#lpw').focus(); };
 
   if (!email || !pw) { fail('Nhập đủ email và mật khẩu.'); return; }
-  if (!sb) { fail('Chưa kết nối được Supabase — xem thông báo ở trên. Mở F12 → Console để biết chi tiết.'); return; }
+  if (!sb) { fail('Chưa kết nối được máy chủ. Thử tải lại trang; nếu vẫn vậy thì báo người quản trị.'); return; }
 
   const btn = $('#btnLogin'), was = btn.textContent;
   btn.disabled = true; btn.textContent = 'Đang đăng nhập…';
@@ -3015,7 +3021,7 @@ async function syncTask(t, isNew, row) {
   }
 
   if (error) throw new Error(error.message);
-  if (!data)  throw new Error('database không trả về dòng nào — nhiều khả năng RLS chặn thao tác này.');
+  if (!data)  throw new Error('bạn không có quyền thực hiện thao tác này.');
 
   /* Dòng DB trả về đã qua trigger: nó mới là sự thật về done_date, due_changes,
      reopen_count, progress và baseline_due_date. Ghi đè bản trong bộ nhớ. */
@@ -3150,7 +3156,7 @@ function wire() {
       if (!me) { toast('Hồ sơ nhân sự của bạn không còn trong database.', 'err'); logout(); return; }
       session = { ...session, perm: me.perm, dept: me.dept, block: me.block };
       fillSelects(); renderAll();
-      toast('Đã đọc lại dữ liệu từ Postgres.', 'ok');
+      toast('Đã cập nhật dữ liệu mới nhất.', 'ok');
     } catch (err) {
       toast('Đọc lại thất bại: ' + errText(err), 'err');
     }
@@ -3180,6 +3186,8 @@ function wire() {
 /* Không vào được app thì nói rõ vì sao và phải làm gì — khoá luôn nút Đăng nhập
    để không ai gõ mật khẩu vào một màn hình chắc chắn không nhận. */
 function deadEnd(html) {
+  /* Khung .warn mặc định rỗng và ẩn; chỉ hiện khi có chuyện thật sự hỏng. */
+  $('#login .warn').hidden = false;
   $('#login .warn').innerHTML = html;
   $('#login .warn').style.cssText = 'border-top:3px solid #8a1538';
   $('#btnLogin').disabled = true;
@@ -3202,9 +3210,21 @@ function deadEnd(html) {
     return;
   }
 
+  /* Thư viện đã được thẻ <script> ở trên nạp xong trước khi đoạn này chạy, nên
+     không còn chờ mạng, không còn phụ thuộc CDN nào. Thiếu nó chỉ có thể là do
+     file vendor/supabase-js.js không tới được — nói thẳng ra như vậy. */
+  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+    log('Không nạp được vendor/supabase-js.js.', 'err');
+    deadEnd('<b>Thiếu thư viện Supabase.</b> Không nạp được <code>vendor/supabase-js.js</code>. ' +
+      'Nếu đang mở bằng <code>file://</code> (double-click thẳng vào index.html) thì dùng ' +
+      '<code>start.cmd</code> để trang chạy trên <code>http://localhost</code>. Nếu là bản đã ' +
+      'deploy thì thư mục <code>vendor/</code> chưa được đưa lên — kiểm mảng <code>COPY</code> ' +
+      'trong <code>build.js</code>.');
+    return;
+  }
+
   try {
-    const m = await import('https://esm.sh/@supabase/supabase-js@2');
-    sb = m.createClient(CFG.url, CFG.anonKey, {
+    sb = window.supabase.createClient(CFG.url, CFG.anonKey, {
       /* Phiên KHÔNG lưu lại: tải lại trang là phải đăng nhập lần nữa. Cố ý không
          dùng localStorage để không có token nào nằm lại trên máy dùng chung. */
       auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
@@ -3212,11 +3232,10 @@ function deadEnd(html) {
     log(`Khởi động — nối tới ${CFG.url}. Ngày hệ thống: ${TODAY}.`, 'ok');
     showLogin();
   } catch (err) {
-    log('Không tải được thư viện Supabase: ' + errText(err), 'err');
-    deadEnd('<b>Không tải được thư viện Supabase.</b> Hai nguyên nhân thường gặp: máy không ra được ' +
-      'Internet, hoặc trang đang mở bằng <code>file://</code> (double-click thẳng vào index.html). ' +
-      'Mở bằng <code>start.cmd</code> để trang chạy trên <code>http://localhost</code> — trình duyệt ' +
-      'chặn nạp thư viện từ <code>file://</code>.');
+    log('Không dựng được client Supabase: ' + errText(err), 'err');
+    deadEnd('<b>Không dựng được client Supabase.</b> Thư viện nạp được nhưng <code>createClient</code> ' +
+      'ném lỗi — thường là <code>url</code> trong <code>config.js</code> sai định dạng. Chi tiết nằm ' +
+      'trong Console (F12).');
   }
 })();
 </script>

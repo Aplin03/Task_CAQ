@@ -183,6 +183,16 @@ def run(browser, cfg):
     page.click("#btnLogin")
     check("B7 bo trong -> bao nhap du", "Nhập đủ email" in page.inner_text("#errLogin"),
           page.inner_text("#errLogin"))
+    #  Khung .warn chi duoc hien khi app THAT SU hong (deadEnd). Luc binh thuong
+    #  no phai rong va an -- do la cho bao hong, khong phai cho giai thich ky thuat.
+    check("B9 khung canh bao rong va an luc binh thuong",
+          page.evaluate("""() => {
+              const w = document.querySelector('#login .warn');
+              return !!w && w.hidden && w.textContent.trim() === '';
+          }"""))
+    check("B10 phu de dung ten khoi",
+          "Khối Cây Ăn Quả" in page.inner_text("#login .brand small"),
+          page.inner_text("#login .brand small"))
     real = [e for e in errs if "favicon" not in e]
     check("B8 Console sach", not real, real)
 

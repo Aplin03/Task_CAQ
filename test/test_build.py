@@ -20,7 +20,9 @@ Chay:  python test/test_build.py <thu_muc_TaskBoard>
 import functools
 import hashlib
 import http.server
+import json
 import os
+import re
 import socketserver
 import subprocess
 import sys
@@ -49,8 +51,9 @@ FAKE_KEY = (
     ".chu-ky-gia-khong-dung-duoc"
 )
 
-#  Dung nhung thu nay duoc ra web, khong hon.
-CHO_PHEP = {"index.html", "config.js", "logo.png", "favicon.png"}
+#  Dung nhung thu nay duoc ra web, khong hon. Duong dan tuong doi, dung "/".
+CHO_PHEP = {"index.html", "config.js", "logo.png", "favicon.png",
+            "vendor/supabase-js.js"}
 
 passed, failed = [], []
 
@@ -61,8 +64,44 @@ def check(name, cond, detail=""):
           (("   -> " + str(detail)) if detail and not cond else ""))
 
 
+def doc_header_vercel():
+    """Doc nguyen van cac header trong vercel.json.
+
+    Quan trong: bo kiem thu KHONG tu viet lai CSP cua rieng no. Mot CSP cheo
+    nhau voi file that thi phep thu "CSP khong lam vo app" khong chung minh
+    duoc gi ve ban deploy. Doc thang tu vercel.json de cai duoc kiem chinh la
+    cai se chay."""
+    v = json.load(open(os.path.join(ROOT, "vercel.json"), encoding="utf-8"))
+    chung, theo_duong = [], {}
+    for nhom in v.get("headers", []):
+        src = nhom["source"]
+        cap = [(h["key"], h["value"]) for h in nhom["headers"]]
+        if src == "/(.*)":
+            chung += cap
+        else:
+            theo_duong.setdefault(src, []).extend(cap)
+    return chung, theo_duong
+
+
+HDR_CHUNG, HDR_DUONG = doc_header_vercel()
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    """Phuc vu public/ va gan dung nhung header ma Vercel se gan."""
+
+    def end_headers(self):
+        for k, v in HDR_CHUNG:
+            self.send_header(k, v)
+        for k, v in HDR_DUONG.get(self.path.split("?")[0], []):
+            self.send_header(k, v)
+        super().end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
 def serve():
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=OUT)
+    handler = functools.partial(Handler, directory=OUT)
     httpd = socketserver.TCPServer(("127.0.0.1", PORT), handler)
     httpd.allow_reuse_address = True
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -124,16 +163,30 @@ def main():
         sys.exit(1)
 
     print("\n2. Kiem thu muc public/")
-    co = set(os.listdir(OUT))
+    co = set()
+    for thu_muc, _, ten in os.walk(OUT):
+        for t in ten:
+            co.add(os.path.relpath(os.path.join(thu_muc, t), OUT).replace("\\", "/"))
     check("B2 public/ chi co dung file duoc phep", co == CHO_PHEP,
           "thua/thieu: " + str(co ^ CHO_PHEP))
     check("B3 index.html giong het ban goc tung byte",
           sha(os.path.join(OUT, "index.html")) == sha(os.path.join(ROOT, "index.html")))
-    for anh in ("logo.png", "favicon.png"):
-        check(f"B3b {anh} giong ban goc tung byte",
-              sha(os.path.join(OUT, anh)) == sha(os.path.join(ROOT, anh)))
+    for f in ("logo.png", "favicon.png", "vendor/supabase-js.js"):
+        check(f"B3b {f} giong ban goc tung byte",
+              sha(os.path.join(OUT, f)) == sha(os.path.join(ROOT, f)))
     for cam in ("db", "test", "supabase", ".git", "config.example.js", "README.md"):
         check(f"B4 public/ khong chua {cam}", not os.path.exists(os.path.join(OUT, cam)))
+
+    #  Thu vien la file cua nguoi khac, 223 KB, khong ai doc het duoc. Thu duy
+    #  nhat giu no trung thuc la con so sha256 ghi trong vendor/README.md, doi
+    #  chieu duoc voi tarball npm. Neu file bi doi ma so khong doi -> test do.
+    doc = open(os.path.join(ROOT, "vendor", "README.md"), encoding="utf-8").read()
+    m = re.search(r"sha256 file này \| `([0-9a-f]{64})`", doc)
+    check("B19 vendor/README.md co ghi sha256", m is not None)
+    if m:
+        check("B19b sha256 thu vien khop con so da ghi",
+              sha(os.path.join(ROOT, "vendor", "supabase-js.js")) == m.group(1),
+              "file=" + sha(os.path.join(ROOT, "vendor", "supabase-js.js")) + " ghi=" + m.group(1))
 
     print("\n3. Mo ban deploy bang Chromium that")
     serve()
@@ -144,7 +197,11 @@ def main():
         page.on("console", lambda m: errs.append(f"[{m.type}] {m.text}") if m.type == "error" else None)
         page.on("pageerror", lambda e: errs.append("pageerror: " + str(e)))
         page.on("response", lambda r: bad.append(f"{r.status} {r.url}") if r.status >= 400 else None)
-        page.goto(BASE + "/index.html", wait_until="networkidle")
+        #  Moi yeu cau mang ra NGOAI 127.0.0.1 deu bi ghi lai. Day la phep thu
+        #  truc tiep cho "khong con phu thuoc CDN nao".
+        ngoai = []
+        page.on("request", lambda r: ngoai.append(r.url) if not r.url.startswith(BASE) else None)
+        resp = page.goto(BASE + "/index.html", wait_until="networkidle")
 
         cfg = page.evaluate("window.TASKBOARD_CONFIG || null")
         check("B5 trinh duyet doc duoc config.js do build.js sinh", cfg is not None)
@@ -175,7 +232,43 @@ def main():
             v for k, v in tai.items() if k != "__favicon"), tai)
         check("B10b co khai bao favicon", tai.get("__favicon") == "favicon.png", tai)
         check("B10 khong co file nao 404", not bad, bad)
-        check("B11 console sach", not errs, errs)
+        #  Truoc day trang nap thu vien tu esm.sh: ma cua ben thu ba chay tren
+        #  dung trang co o mat khau. Nay thu vien nam cung ten mien.
+        check("B12 trang KHONG goi ra bat ky ten mien nao ben ngoai", not ngoai, ngoai)
+        check("B13 khong con dau vet esm.sh trong index.html",
+              "esm.sh" not in open(os.path.join(OUT, "index.html"), encoding="utf-8").read())
+        check("B14 thu vien nap duoc, co ham createClient",
+              page.evaluate("typeof (window.supabase||{}).createClient") == "function")
+        #  CSP chi co gia tri neu no THAT SU chan. Thu nap mot script tu ten mien
+        #  khac va doi trinh duyet tu choi. Khong co phep thu nay thi mot CSP go
+        #  sai cu nam im ma khong ai biet.
+        #  Chot danh sach loi Console TRUOC khi thu B15. B15 co tinh gay ra mot
+        #  vi pham CSP, va trinh duyet ghi vi pham do ra Console -- khong chot
+        #  truoc thi phep thu "Console sach" se do vi chinh phep thu ben canh no.
+        errs_truoc_b15 = list(errs)
+        chan = page.evaluate("""() => new Promise(res => {
+            const s = document.createElement('script');
+            s.src = 'https://esm.sh/@supabase/supabase-js@2';
+            s.onload  = () => res('NAP DUOC');
+            s.onerror = () => res('BI CHAN');
+            document.head.appendChild(s);
+            setTimeout(() => res('HET GIO'), 8000);
+        })""")
+        check("B15 CSP chan that script tu ten mien ngoai", chan == "BI CHAN", chan)
+        #  Phep thu B15 chi co nghia neu CSP that su co mat trong phan hoi. Khong
+        #  co dong nay thi mot may chu quen gui header van cho B15 "dat", vi
+        #  trinh duyet se chan script vi mot ly do khac han.
+        csp = (resp.headers or {}).get("content-security-policy", "")
+        check("B16 phan hoi co mang header Content-Security-Policy", bool(csp), dict(resp.headers))
+        check("B17 CSP chi cho script tu cung ten mien", "script-src 'self'" in csp, csp)
+        check("B18 CSP chi cho goi mang toi chinh minh va supabase.co",
+              "connect-src 'self' https://*.supabase.co" in csp, csp)
+        check("B11 console sach", not errs_truoc_b15, errs_truoc_b15)
+        #  Va dung dong loi CSP do B15 gay ra: no PHAI co mat. Khong co nghia la
+        #  trinh duyet chan script vi mot ly do khac, khong phai vi CSP.
+        them = [e for e in errs if e not in errs_truoc_b15]
+        check("B15b trinh duyet noi ro la CSP chan, khong phai ly do khac",
+              any("Content Security Policy" in e for e in them), them)
         browser.close()
 
     print("\n" + "=" * 68)

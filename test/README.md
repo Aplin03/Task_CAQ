@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-55 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+57 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -52,6 +52,9 @@ rồi xoá đi khi chạy xong. Nghĩa là cái `config.js` thật sự được
 `build.js` sinh ra từ biến môi trường — chưa hề được trình duyệt nào đọc thử. Hỏng ở
 đó thì chỉ lòi ra **sau khi** deploy, tức là người dùng phát hiện trước mình.
 
+Máy chủ thử nghiệm **đọc header thẳng từ `vercel.json`** chứ không tự viết CSP của riêng nó:
+một CSP chéo nhau với file thật thì phép thử "CSP không làm vỡ app" chẳng chứng minh được gì.
+
 Nó chạy `build.js` với key giả (đúng hình dạng JWT, `role = anon`, **không gọi mạng** —
 `createClient` chỉ dùng chuỗi, không kết nối gì cho tới lệnh truy vấn đầu tiên), rồi
 phục vụ `public/` **y nguyên**, không đụng vào `config.js`.
@@ -67,6 +70,9 @@ phục vụ `public/` **y nguyên**, không đụng vào `config.js`.
 | B8 | Client Supabase dựng lên được từ chính config đó |
 | B9 | Ô đăng nhập mở khoá — không báo "Thiếu cấu hình" |
 | B10–B11 | Không file nào 404, Console sạch |
+| B12–B14 | Trang **không gọi ra bất kỳ tên miền ngoài nào**; không còn dấu vết `esm.sh`; thư viện nạp được |
+| B15–B18 | CSP **thật sự chặn** một script từ tên miền khác, và header CSP có mặt đúng nội dung |
+| B19 | sha256 của `vendor/supabase-js.js` khớp con số ghi trong `vendor/README.md` |
 
 Node không nằm trên PATH thì chỉ cho nó đường dẫn:
 
