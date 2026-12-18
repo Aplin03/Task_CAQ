@@ -42,11 +42,11 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 57 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 58 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
-`test-build.cmd` — 37 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
+`test-build.cmd` — 41 phép thử trên **bản deploy**, không phải bản chạy ở máy. Lý do phải có bộ
 riêng: `test.cmd` tự viết `config.js` của riêng nó rồi xoá đi, nên cái `config.js` **thật sự được
 deploy** — cái do `build.js` sinh từ biến môi trường — không hề được trình duyệt nào đọc thử. Bộ
 này chạy `build.js` với key giả (đúng hình dạng JWT, `role = anon`, không gọi mạng), phục vụ
@@ -106,7 +106,7 @@ chết.
 Kèm theo đó, [`vercel.json`](vercel.json) đặt CSP:
 
 ```
-default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
 img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co;
 base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
 ```
@@ -114,10 +114,25 @@ base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
 Hai dòng quan trọng nhất: `script-src 'self'` — không trang nào ngoài chính nó nạp nổi mã vào
 đây; `connect-src` — kể cả có lỗ hổng, dữ liệu cũng không gửi đi đâu khác được ngoài Supabase.
 
-> **`'unsafe-inline'` vẫn còn, và đó là điểm yếu còn lại.** Toàn bộ app là một thẻ `<script>`
-> nội tuyến duy nhất; bỏ `'unsafe-inline'` thì phải tách khối đó ra file riêng. Chưa làm. Nó
-> **không** làm hỏng mục tiêu chính ở đây — chặn mã của bên thứ ba — nhưng nó làm CSP yếu đi
-> trước XSS.
+### `script-src`: đã gỡ `'unsafe-inline'`
+
+Trước đây toàn bộ app là **một thẻ `<script>` nội tuyến** trong `index.html`, nên CSP buộc phải
+mở `'unsafe-inline'` — mà mở nó thì `script-src` gần như mất hết tác dụng chống XSS, vì kẻ
+chèn được mã vào trang chỉ cần chèn thẳng một thẻ `<script>` nội tuyến là chạy.
+
+Nay 2.232 dòng đó nằm ở [`app.js`](app.js), `index.html` chỉ còn `<script src="app.js">`, và
+`script-src` rút gọn đúng bằng `'self'`. Trang không có một handler `onclick="..."` nào — đã
+đếm, bằng 0 — nên không có gì vỡ.
+
+Hai phép thử canh cho chuyện này khỏi lặng lẽ quay lại:
+`B20` (không còn thẻ `<script>` nội tuyến) và `B20b` (không có handler `on...=`). Cả hai đã
+được **thử phá có chủ đích** để chắc là chúng hỏng được thật, chứ không phải điều kiện luôn đúng.
+
+> **`style-src` thì `'unsafe-inline'` vẫn còn, và đây là điểm yếu còn lại.** `index.html` có
+> **105 thuộc tính `style="..."`** — độ dài thanh tiến độ, vị trí thanh Gantt, những thứ tính
+> theo dữ liệu. Gỡ `'unsafe-inline'` ở đây là phải viết lại cả phần vẽ đó. Chưa làm, và lợi ích
+> nhỏ hơn hẳn so với `script-src`: CSS nội tuyến không chạy được mã. Phép thử `B17b` chốt lại
+> hiện trạng này, để ngày nào gỡ được thì biết là mình đã gỡ thật.
 
 `connect-src` dùng `https://*.supabase.co` chứ không ghi thẳng mã project, để mã project không
 phải nằm trong repo công khai. Nới một chút so với ghi đích danh, nhưng vẫn chặn đúng thứ cần
@@ -174,7 +189,7 @@ còn deploy ra một trang trắng báo "Thiếu cấu hình" thì phải có ng
 
 ### `build.js` làm đúng hai việc
 
-1. Chép **đúng** `index.html`, `logo.png`, `favicon.png`, `vendor/supabase-js.js` vào `public/`. Repo còn có `db/*.sql`,
+1. Chép **đúng** `index.html`, `app.js`, `logo.png`, `favicon.png`, `vendor/supabase-js.js` vào `public/`. Repo còn có `db/*.sql`,
    `test/`, `supabase/`, `*.cmd` — không việc gì phải phục vụ chúng qua web, dù repo vốn đã công
    khai. Thêm file mới cho giao diện thì **nhớ thêm vào mảng `COPY`** trong `build.js`, nếu không
    bản deploy sẽ thiếu file mà máy mình vẫn chạy ngon, vì ở máy file nằm ngay cạnh `index.html`
@@ -504,25 +519,32 @@ Trạng thái GĐ 3:
 | Áp `db/schema.sql` lên project Supabase | ✅ xong |
 | Tạo tài khoản đầu tiên bằng tay (mục 8) | ✅ xong |
 | Nạp dữ liệu mẫu `db/seed-dev.sql` | ✅ xong — 2 nhân sự, 6 việc, 7 dòng nhật ký |
-| Dọn 6 việc mẫu khỏi database chạy thật | ⬜ chưa — chạy [`db/patch-02-don-seed.sql`](db/patch-02-don-seed.sql) |
+| Dọn 6 việc mẫu khỏi database chạy thật | ✅ xong — [`db/patch-02-don-seed.sql`](db/patch-02-don-seed.sql) (†) |
+| Đặt Site URL + Redirect URLs trên Supabase | ✅ xong (†) |
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 57/57 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 58/58 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
 | Đăng nhập thật + ghi thật về Postgres | ✅ đã chạy được |
 | Bước build cho Vercel (`build.js` + `vercel.json`) | ✅ xong |
-| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 37/37 đạt |
+| Kiểm bản deploy trên Chromium thật (`test-build.cmd`) | ✅ 41/41 đạt |
 | Deploy lên Vercel | ✅ xong — https://quanlycongvieccaq.vercel.app |
 | Gỡ phụ thuộc CDN, ghim `supabase-js` vào repo | ✅ xong — 2.120.1, hash đối chiếu được |
 | CSP chặn script bên ngoài | ✅ xong — đã kiểm là **chặn thật**, không chỉ có header |
+| Gỡ `'unsafe-inline'` khỏi `script-src` | ✅ xong — tách mã ra [`app.js`](app.js) |
+| Đổi tên phòng sang "Phòng Quản lý & Giám sát CAQ" | ⬜ chưa — chạy [`db/patch-03-doi-ten-phong.sql`](db/patch-03-doi-ten-phong.sql) |
+
+> **(†)** Hai dòng này đánh dấu xong theo **báo cáo của người dùng**, không phải do tôi kiểm. Cả
+> hai đều nằm ngoài tầm kiểm chứng từ bên ngoài: Site URL không có endpoint công khai nào đọc
+> được, còn số việc trong database thì RLS chặn và tôi không giữ mật khẩu tài khoản nào.
 
 Việc kế tiếp, theo đúng thứ tự:
 
-1. **Dọn 6 việc mẫu `T-001…T-006` khỏi database.** Project này nay là database **chạy thật** của phòng, mà 6 việc đó là dữ liệu bịa của `db/seed-dev.sql`. Chạy [`db/patch-02-don-seed.sql`](db/patch-02-don-seed.sql) trong SQL Editor — **mặc định file chỉ báo cáo, không xoá gì**; muốn xoá thật thì sửa `'KHONG'` → `'XOA THAT'` ở ngay đầu file. File không đụng vào bảng `people` (2 dòng đó là nhân sự thật).
-2. **Supabase → Authentication → URL Configuration**: đặt Site URL `https://quanlycongvieccaq.vercel.app` và thêm vào Redirect URLs. Chưa làm thì đăng nhập mật khẩu vẫn chạy, nhưng mọi luồng cần email sẽ trỏ về `localhost`.
-3. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật.
-4. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối".
-5. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết thêm quyền đọc tên phòng/khối. Không còn gấp sau khi đã tắt tự đăng ký, nhưng vẫn nên làm.
+1. **Chạy [`db/patch-03-doi-ten-phong.sql`](db/patch-03-doi-ten-phong.sql)** để đổi tên phòng trên database đang chạy. `db/schema.sql` đã sửa sẵn tên mới nhưng dòng insert ở đó là `on conflict do nothing`, nên chạy lại schema **không** đổi tên hàng đã có — chỉ có tác dụng với database cài mới.
+2. Triển khai Edge Function `admin-create-user` để Cài đặt cấp được tài khoản thật. Hiện mỗi tài khoản mới phải làm **hai bước tay**: tạo user trong Dashboard, rồi chèn một dòng vào `public.people`. Quên bước hai thì người đó đăng nhập được mà không thấy gì.
+3. Tạo thêm một tài khoản `truong_phong` để khối 7 của `rls-tests.sql` phủ được cả nhánh "trưởng phòng không cấp nổi vai trò trưởng khối". **Chừng nào chưa có, đừng đọc "ĐẠT" của khối 7 thành "đã phủ hết".**
+4. Áp [`db/patch-01-siet-doc-phong-khoi.sql`](db/patch-01-siet-doc-phong-khoi.sql) — siết thêm quyền đọc tên phòng/khối. Không còn gấp sau khi đã tắt tự đăng ký, nhưng vẫn nên làm.
+5. Gói **Hobby** của Vercel, theo điều khoản, dành cho dự án cá nhân/phi thương mại — đây là công cụ nội bộ của công ty. Đây là việc của bạn quyết, không phải việc kỹ thuật.

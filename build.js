@@ -21,7 +21,12 @@ const OUT = path.join(__dirname, 'public');
 /* Chỉ những file này ra web. Thêm file mới cho giao diện thì nhớ thêm vào đây,
    nếu không bản deploy sẽ thiếu file mà máy anh vẫn chạy ngon — kiểu hỏng chỉ
    lòi ra sau khi deploy. */
-const COPY = ['index.html', 'logo.png', 'favicon.png',
+const COPY = ['index.html',
+              /* Toan bo ma cua app. Tach khoi index.html de CSP khong phai mo
+                 'unsafe-inline' cho script-src. Thieu dong nay la ban deploy ra
+                 mot trang tinh khong chay gi het. */
+              'app.js',
+              'logo.png', 'favicon.png',
               /* Thu vien Supabase, ghim cung trong repo thay vi tai tu CDN.
                  Thieu dong nay la ban deploy khong dang nhap duoc, trong khi
                  may minh van chay ngon vi file nam ngay canh index.html. */

@@ -1,23 +1,24 @@
 -- =============================================================================
 --  TaskBoard — lược đồ Postgres + phân quyền hàng (RLS) cho Supabase
---  Phòng Kế hoạch – Kỹ thuật, Khối Nông nghiệp (TTC AgriS)
+--  Phòng Quản lý & Giám sát CAQ, Khối Nông nghiệp (TTC AgriS)
 -- =============================================================================
 --
 --  CÁCH CHẠY
 --    Supabase Dashboard → SQL Editor → dán trọn file này → Run.
 --    Chạy được nhiều lần (idempotent): mọi lệnh đều có IF NOT EXISTS / DROP ... IF EXISTS.
 --
---  ⚠ CHƯA CHẠY THỬ LẦN NÀO — và đã rà lại bằng mắt ngày 2026-12-18, vá 6 lỗi:
---    mã việc unique toàn cục (va nhau khi nhiều phòng) · xoá nhân sự bỏ rơi việc ·
---    nhân viên sửa được done_date/due_changes/reopen_count/deleted (phá chỉ số OTD
---    và E2) · service_role bị trigger coi là nhân viên · nhật ký bỏ sót đúng các cột
---    làm nên chỉ số · quy trình kiểm thử ở mục 9 báo "đạt" giả. Chi tiết: mục 2b,
+--  ✔ ĐÃ ÁP LÊN DATABASE THẬT (18/12/2026) và db/rls-tests.sql chạy ĐẠT cả 11 khối.
+--    Trước khi áp, bản rà bằng mắt đã vá 6 lỗi: mã việc unique toàn cục (va nhau
+--    khi nhiều phòng) · xoá nhân sự bỏ rơi việc · nhân viên sửa được
+--    done_date/due_changes/reopen_count/deleted (phá chỉ số OTD và E2) ·
+--    service_role bị trigger coi là nhân viên · nhật ký bỏ sót đúng các cột làm
+--    nên chỉ số · quy trình kiểm thử ở mục 9 báo "đạt" giả. Chi tiết: mục 2b,
 --    5.1, 6 và db/rls-tests.sql.
 --
---    File này được viết và rà bằng mắt, nhưng tới thời điểm commit nó chưa từng
---    được áp lên một database thật. Đừng coi là "đã kiểm thử". Việc cần làm ở
---    giai đoạn sau: chạy trên một project Supabase nháp, rồi chạy bộ kiểm thử RLS
---    ở cuối file (mục 9) bằng nhiều tài khoản khác nhau.
+--    Một khoảng trống còn lại của bộ kiểm thử: khối 7 chưa phủ được nhánh "trưởng
+--    phòng KHÔNG cấp được quyền trưởng khối", vì database thật mới có 2 tài khoản
+--    và cả hai đều không phải hạng 'truong_phong'. Thêm một tài khoản hạng đó thì
+--    khối 7 mới chạy đủ. Đừng đọc "ĐẠT" của khối 7 thành "đã phủ hết".
 --
 --  ⚠ SERVICE_ROLE KEY KHÔNG BAO GIỜ ĐƯỢC NẰM TRONG index.html
 --    Trang web chỉ được cầm SUPABASE_URL + ANON KEY. service_role key bỏ qua sạch
@@ -633,8 +634,11 @@ insert into public.blocks (id, name)
   values ('k1', 'Khối Nông nghiệp')
   on conflict (id) do nothing;
 
+-- Lưu ý khi ĐỔI TÊN phòng: `do nothing` nghĩa là chạy lại file này sẽ KHÔNG sửa
+-- tên của hàng đã có. Sửa tên ở đây chỉ có tác dụng với database cài mới. Muốn
+-- đổi tên trên database đang chạy thì chạy db/patch-03-doi-ten-phong.sql.
 insert into public.departments (id, block_id, name)
-  values ('d1', 'k1', 'Phòng Kế hoạch – Kỹ thuật')
+  values ('d1', 'k1', 'Phòng Quản lý & Giám sát CAQ')
   on conflict (id) do nothing;
 
 

@@ -52,7 +52,7 @@ FAKE_KEY = (
 )
 
 #  Dung nhung thu nay duoc ra web, khong hon. Duong dan tuong doi, dung "/".
-CHO_PHEP = {"index.html", "config.js", "logo.png", "favicon.png",
+CHO_PHEP = {"index.html", "app.js", "config.js", "logo.png", "favicon.png",
             "vendor/supabase-js.js"}
 
 passed, failed = [], []
@@ -171,7 +171,7 @@ def main():
           "thua/thieu: " + str(co ^ CHO_PHEP))
     check("B3 index.html giong het ban goc tung byte",
           sha(os.path.join(OUT, "index.html")) == sha(os.path.join(ROOT, "index.html")))
-    for f in ("logo.png", "favicon.png", "vendor/supabase-js.js"):
+    for f in ("app.js", "logo.png", "favicon.png", "vendor/supabase-js.js"):
         check(f"B3b {f} giong ban goc tung byte",
               sha(os.path.join(OUT, f)) == sha(os.path.join(ROOT, f)))
     for cam in ("db", "test", "supabase", ".git", "config.example.js", "README.md"):
@@ -235,8 +235,25 @@ def main():
         #  Truoc day trang nap thu vien tu esm.sh: ma cua ben thu ba chay tren
         #  dung trang co o mat khau. Nay thu vien nam cung ten mien.
         check("B12 trang KHONG goi ra bat ky ten mien nao ben ngoai", not ngoai, ngoai)
+        html_ra = open(os.path.join(OUT, "index.html"), encoding="utf-8").read()
         check("B13 khong con dau vet esm.sh trong index.html",
-              "esm.sh" not in open(os.path.join(OUT, "index.html"), encoding="utf-8").read())
+              "esm.sh" not in html_ra)
+        #  Hai phep thu canh gac cho script-src 'self'. Chep ma nguoc vao the
+        #  <script> noi tuyen, hoac them onclick="..." vao HTML, deu bi CSP chan
+        #  THANG -- app chet lang, khong bao loi gi de thay. Bat o day thi hong
+        #  lo ra luc chay test chu khong phai luc nguoi dung dang nhap.
+        #  Quet tren ban DA BO CHU THICH. Chinh chu thich trong index.html co nhac
+        #  den <script> noi tuyen va onclick="..." de canh bao nguoi sua file; quet
+        #  ca chu thich thi phep thu bao hong vi doc dung loi canh bao cua no --
+        #  do la do nhieu, khong phai loi that.
+        ma_that = re.sub(r"<!--.*?-->", "", html_ra, flags=re.S)
+        noi_tuyen = [m.group(0)[:60] for m in
+                     re.finditer(r"<script(?![^>]*\bsrc\s*=)[^>]*>\s*\S", ma_that, re.I)]
+        check("B20 index.html khong con the <script> noi tuyen nao", not noi_tuyen, noi_tuyen)
+        tay_cam = [m.group(0) for m in re.finditer(
+            r"\bon(click|change|input|submit|keydown|keyup|load|error|mousedown|"
+            r"dragstart|dragover|drop)\s*=\s*[\"']", ma_that, re.I)]
+        check("B20b index.html khong co handler on...= noi tuyen", not tay_cam, tay_cam)
         check("B14 thu vien nap duoc, co ham createClient",
               page.evaluate("typeof (window.supabase||{}).createClient") == "function")
         #  CSP chi co gia tri neu no THAT SU chan. Thu nap mot script tu ten mien
@@ -260,7 +277,23 @@ def main():
         #  trinh duyet se chan script vi mot ly do khac han.
         csp = (resp.headers or {}).get("content-security-policy", "")
         check("B16 phan hoi co mang header Content-Security-Policy", bool(csp), dict(resp.headers))
-        check("B17 CSP chi cho script tu cung ten mien", "script-src 'self'" in csp, csp)
+        #  "script-src 'self'" nam trong chuoi la CHUA DU: no van dung khi CSP ghi
+        #  "script-src 'self' 'unsafe-inline'". Phai tach rieng directive va doi no
+        #  dung bang 'self', khong hon. 'unsafe-inline' lam mat gan het tac dung
+        #  chong XSS cua CSP, va do chinh la thu da phai go bo o ban nay.
+        dirs = {}
+        for d in csp.split(";"):
+            phan = d.strip().split()
+            if phan:
+                dirs[phan[0]] = phan[1:]
+        check("B17 CSP cho script dung bang 'self', khong co 'unsafe-inline'",
+              dirs.get("script-src") == ["'self'"], dirs.get("script-src"))
+        #  style-src thi VAN con 'unsafe-inline', va day la han che da biet: trong
+        #  index.html co 105 thuoc tinh style="..." (thanh tien do, vi tri thanh
+        #  Gantt). Phep thu nay KHONG khang dinh la an toan -- no chot hien trang
+        #  lai, de ngay nao go duoc thi sua o day va biet la minh da go that.
+        check("B17b style-src van con 'unsafe-inline' (han che da biet, chua go)",
+              "'unsafe-inline'" in dirs.get("style-src", []), dirs.get("style-src"))
         check("B18 CSP chi cho goi mang toi chinh minh va supabase.co",
               "connect-src 'self' https://*.supabase.co" in csp, csp)
         check("B11 console sach", not errs_truoc_b15, errs_truoc_b15)

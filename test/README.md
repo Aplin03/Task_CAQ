@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-57 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+58 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -63,8 +63,8 @@ phục vụ `public/` **y nguyên**, không đụng vào `config.js`.
 |---|---|
 | B0 | Cấu hình sai thì build **thoát mã 1**: thiếu biến, thiếu một trong hai, hoặc key có `role = service_role` |
 | B1 | `node build.js` thoát mã 0 |
-| B2 | `public/` chỉ có đúng `index.html` + `config.js`, không thừa không thiếu |
-| B3 | `public/index.html` giống bản gốc **từng byte** |
+| B2 | `public/` chỉ có đúng 5 file được phép (`index.html`, `app.js`, `config.js`, 2 ảnh, thư viện), không thừa không thiếu |
+| B3 | `public/index.html` và `public/app.js` giống bản gốc **từng byte** |
 | B4 | `public/` không lọt `db/`, `test/`, `supabase/`, `.git`, `README.md` |
 | B5–B7 | Chromium đọc được `window.TASKBOARD_CONFIG`, `url` và `anonKey` đúng **từng ký tự** |
 | B8 | Client Supabase dựng lên được từ chính config đó |
@@ -73,6 +73,17 @@ phục vụ `public/` **y nguyên**, không đụng vào `config.js`.
 | B12–B14 | Trang **không gọi ra bất kỳ tên miền ngoài nào**; không còn dấu vết `esm.sh`; thư viện nạp được |
 | B15–B18 | CSP **thật sự chặn** một script từ tên miền khác, và header CSP có mặt đúng nội dung |
 | B19 | sha256 của `vendor/supabase-js.js` khớp con số ghi trong `vendor/README.md` |
+| B17 | `script-src` đúng **bằng** `'self'` — không có `'unsafe-inline'` lẫn vào |
+| B17b | `style-src` **vẫn còn** `'unsafe-inline'` — chốt lại hạn chế đã biết, chưa gỡ |
+| B20–B20b | `index.html` không còn thẻ `<script>` nội tuyến nào, và không có handler `on...=` |
+
+> B17, B20 và B20b canh cho `script-src 'self'` khỏi lặng lẽ bị nới ra. Cả ba đã được **thử
+> phá có chủ đích** (chèn lại `<script>` nội tuyến, thêm `onclick=`, nới CSP) và cả ba đều
+> hỏng đúng như phải hỏng — nên chúng là phép thử thật, không phải điều kiện luôn đúng.
+>
+> B20/B20b quét trên bản **đã bỏ chú thích HTML**. Chính chú thích trong `index.html` có nhắc
+> tới `<script>` nội tuyến và `onclick="..."` để cảnh báo người sửa file; quét cả chú thích thì
+> phép thử báo hỏng vì đọc đúng lời cảnh báo của nó.
 
 Node không nằm trên PATH thì chỉ cho nó đường dẫn:
 

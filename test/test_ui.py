@@ -47,7 +47,10 @@ def serve():
 
 
 # ---- du lieu gia, dung ten cot va kieu Y HET PostgREST tra ve ----
-DEPT = [{"id": "d1", "name": "Phong Ke hoach - Ky thuat", "block_id": "k1"}]
+#  Ten phong co ky tu & la CO Y, khong phai ngau nhien: neu ai do doi cho hien
+#  ten phong tu textContent sang esc()+innerHTML thi nguoi dung se thay "&amp;"
+#  tren man hinh. Phep thu C9c o duoi bat dung loi do.
+DEPT = [{"id": "d1", "name": "Phong Quan ly & Giam sat CAQ", "block_id": "k1"}]
 BLOCKS = [{"id": "k1", "name": "Khoi Nong nghiep"}]
 PEOPLE = [
     {"id": "11111111-1111-4111-8111-111111111111", "user_id": "aaaa1111-1111-4111-8111-111111111111",
@@ -221,13 +224,21 @@ def run(browser, cfg):
           page.evaluate("tasks.length === 6 && liveTasks().length === 5"),
           page.evaluate("liveTasks().length"))
     check("C9 ten phong lay tu database, bo chu 'Phong' dau",
-          page.inner_text("#btnTeam .txt b").strip() == "Ke hoach - Ky thuat",
+          page.inner_text("#btnTeam .txt b").strip() == "Quan ly & Giam sat CAQ",
           page.inner_text("#btnTeam .txt b"))
     #  O vuong canh ten phong phai la chu cai dau cua CHINH phong do, khong phai
     #  chu cung "T" nhu truoc. Logo CAQ da nam ngay tren no roi.
     check("C9b o vuong canh ten phong lay chu cai dau cua phong",
-          page.inner_text("#btnTeam .logo").strip() == "K",
+          page.inner_text("#btnTeam .logo").strip() == "Q",
           page.inner_text("#btnTeam .logo"))
+    #  Ky tu & phai HIEN RA dung la "&". Neu ten phong bi cho qua esc() roi do vao
+    #  innerHTML thi nguoi dung doc thay chuoi "&amp;" trong CHU, va day la cach
+    #  duy nhat bat duoc loi do: phai do inner_text. Do inner_html la vo nghia --
+    #  trinh duyet luon escape & thanh &amp; khi tuan tu hoa HTML, nen phep thu
+    #  kieu do khong bao gio dat du app dung hay sai.
+    chu_phong = page.inner_text("#btnTeam .txt b")
+    check("C9c ky tu & trong ten phong hien dung, khong thanh &amp;",
+          "&amp;" not in chu_phong and "&" in chu_phong, chu_phong)
     check("C10 the trang thai lay tu database",
           "Khoi Nong nghiep" in page.inner_text("#statusPill"), page.inner_text("#statusPill"))
 
