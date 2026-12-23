@@ -46,14 +46,20 @@ def read_cfg():
     if not os.path.exists(CFG):
         sys.exit("Khong thay config.js. Copy config.example.js thanh config.js roi dien url + anonKey.")
     src = io.open(CFG, encoding="utf-8").read()
-    u = re.search(r"url\s*:\s*'([^']*)'", src)
-    k = re.search(r"anonKey\s*:\s*'([^']*)'", src)
-    if not u or not u.group(1):
+    #  Nhan CA HAI dang nhay. config.js go tay dung nhay don, con ban do
+    #  build.js sinh ra — dung ban DANG DUOC DEPLOY — la JSON nen dung nhay kep.
+    #  Regex cu chi doc duoc dang go tay, tuc la bo thu KHONG doc noi chinh cai
+    #  file that su chay tren may chu. Khoa ten nhom de nhay mo va nhay dong
+    #  phai cung loai, khong khop cheo. Ten khoa cung co the nam trong nhay
+#  (dang JSON: "url": "..."), nen phai cho phep nhay quanh ca ten khoa.
+    u = re.search(r"""["']?\burl\b["']?\s*:\s*(?P<q1>["'])(.*?)(?P=q1)""", src)
+    k = re.search(r"""["']?\banonKey\b["']?\s*:\s*(?P<q2>["'])(.*?)(?P=q2)""", src)
+    if not u or not u.group(2):
         sys.exit("config.js chua co url.")
-    if not k or not k.group(1):
+    if not k or not k.group(2):
         sys.exit("config.js chua co anonKey. Dan anon key vao roi chay lai.\n"
                  "Supabase -> Project Settings -> API -> anon / public.")
-    key = k.group(1)
+    key = k.group(2)
     if key.count(".") == 2:
         try:
             import base64
@@ -67,7 +73,7 @@ def read_cfg():
             raise
         except Exception:
             pass
-    return u.group(1).rstrip("/"), key
+    return u.group(2).rstrip("/"), key
 
 
 def req(url, key=None, method="GET", body=None, extra=None):
