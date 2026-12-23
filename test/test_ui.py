@@ -600,13 +600,190 @@ def run(browser, cfg):
           page.evaluate("computeAlerts(computeMetrics()).n") == n_nv - 1)
 
     #  Khong con nhac nao thi AN han so, dung hien so 0.
-    page.evaluate("""() => { tasks = tasks.filter(t => !String(t.code).startsWith('AL-')); renderAll(); }""")
+    #
+    #  XOA SACH tasks chu khong chi loc bo AL-*. Ban dau chi loc AL-*, va phep
+    #  thu nay DA MUC THEO LICH: bo du lieu goc dung ngay CUNG (T-001 han
+    #  25/12/2026, tien do 40%), nen tu 22/12/2026 tro di no tu phat
+    #  sap_han_tien_do_thap va con so khong bao gio ve 0. Dieu can kiem o day la
+    #  "khong con nhac nao thi an con so", nen cach dung la dung mot trang thai
+    #  that su rong, khong phu thuoc hom nay la ngay may.
+    page.evaluate("""() => { tasks = []; renderAll(); }""")
     check("I29 het nhac viec thi an han con so, khong hien 0",
           page.evaluate("computeAlerts(computeMetrics()).n") == 0 and
           page.evaluate("document.querySelector('#bellCnt').hidden") is True)
 
     real = [e for e in errs if "favicon" not in e]
     check("I30 khong sinh loi Console nao", not real, real)
+    page.close()
+
+    # ============ J. CONG VIEC DINH KY ============
+    #  Khoi I da XOA SACH tasks o phep thu I29, nen phai nap lai truoc khi dung.
+    print("\nJ. Cong viec dinh ky — cong ky, nhan ky, goi y tao ky sau")
+    page, errs, missing = new_page(browser)
+    page.goto(BASE + "/index.html", wait_until="networkidle")
+    page.wait_for_function("typeof sb !== 'undefined' && sb !== null", timeout=25000)
+    page.evaluate(SEED_JS, {"blocks": BLOCKS, "depts": DEPT, "people": PEOPLE,
+                            "objs": OBJS, "tasks": TASKS})
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi'))")
+
+    # ---- J1-J8: cong ky. Ngay CUNG o day la co y: day la so hoc lich thuan tuy,
+    #      khong lien quan hom nay la ngay may, nen no khong muc theo thoi gian.
+    ck = lambda d, r: page.evaluate(f"congKy('{d}', '{r}')")
+    check("J1 tuan = +7 ngay", ck("2027-01-04", "tuan") == "2027-01-11", ck("2027-01-04", "tuan"))
+    check("J2 hai tuan = +14 ngay", ck("2027-01-04", "hai_tuan") == "2027-01-18", ck("2027-01-04", "hai_tuan"))
+    check("J3 thang = +1 thang", ck("2027-01-15", "thang") == "2027-02-15", ck("2027-01-15", "thang"))
+    check("J4 quy = +3 thang", ck("2027-01-15", "quy") == "2027-04-15", ck("2027-01-15", "quy"))
+    check("J5 nam = +1 nam", ck("2027-01-15", "nam") == "2028-01-15", ck("2027-01-15", "nam"))
+    #  Ba phep duoi day la ly do ham congThang() ton tai. new Date(y, m+1, 31)
+    #  cua JavaScript TU TRAN sang thang sau: 31/01 + 1 thang se thanh 03/03.
+    #  De no tran thi viec "cuoi thang" se bo dan sang dau thang sau qua tung ky.
+    check("J6 31/01 + 1 thang = 28/02, KHONG phai 03/03",
+          ck("2027-01-31", "thang") == "2027-02-28", ck("2027-01-31", "thang"))
+    check("J7 29/02 nam nhuan + 1 nam = 28/02",
+          ck("2028-02-29", "nam") == "2029-02-28", ck("2028-02-29", "nam"))
+    check("J8 30/11 + 1 quy = 28/02 (thang dich chi co 28 ngay)",
+          ck("2026-11-30", "quy") == "2027-02-28", ck("2026-11-30", "quy"))
+    check("J8b chu ky la = tra null, khong doan bua",
+          page.evaluate("congKy('2027-01-04', 'moi_ngay')") is None)
+
+    # ---- J9-J12: nhan ky gan vao ten
+    nk = lambda d, r: page.evaluate(f"nhanKy('{d}', '{r}')")
+    #  04/01/2027 la thu Hai cua tuan ISO 01.
+    check("J9 tuan -> ' — Tuan WW/YYYY'", nk("2027-01-04", "tuan") == " — Tuần 01/2027", nk("2027-01-04", "tuan"))
+    check("J10 thang -> ' — TMM/YYYY'", nk("2027-03-09", "thang") == " — T03/2027", nk("2027-03-09", "thang"))
+    check("J11 quy -> ' — Qn/YYYY'", nk("2027-08-09", "quy") == " — Q3/2027", nk("2027-08-09", "quy"))
+    check("J12 nam -> ' — YYYY'", nk("2027-08-09", "nam") == " — 2027", nk("2027-08-09", "nam"))
+    #  Nam cua TUAN khong phai luc nao cung la nam tren lich.
+    check("J12b 31/12/2029 nam trong tuan 01 cua 2030 (ISO-8601)",
+          nk("2029-12-31", "tuan") == " — Tuần 01/2030", nk("2029-12-31", "tuan"))
+
+    # ---- J13-J14: cat hau to cu
+    tg = lambda x: page.evaluate("(x) => tenGoc(x)", x)
+    check("J13 cat dung hau to ky", tg("Kiem tra sau benh — Tuần 03/2027") == "Kiem tra sau benh",
+          tg("Kiem tra sau benh — Tuần 03/2027"))
+    check("J13b cat ca 4 dang",
+          [tg("A — T01/2027"), tg("A — Q1/2027"), tg("A — 2027")] == ["A", "A", "A"])
+    #  KHONG duoc cat nham ten that su ket thuc bang so.
+    check("J14 khong cat nham ten binh thuong",
+          [tg("Bao cao lo B3"), tg("Ke hoach 2027"), tg("Du an 2027 — giai doan 1")]
+          == ["Bao cao lo B3", "Ke hoach 2027", "Du an 2027 — giai doan 1"],
+          [tg("Bao cao lo B3"), tg("Ke hoach 2027"), tg("Du an 2027 — giai doan 1")])
+    check("J14b khong doi tu kep khi noi lai ten ky sau",
+          page.evaluate("() => tenKySau({title:'X — Tuần 03/2027', recur:'tuan'}, '2027-01-25')")
+          == "X — Tuần 04/2027",
+          page.evaluate("() => tenKySau({title:'X — Tuần 03/2027', recur:'tuan'}, '2027-01-25')"))
+
+    # ---- J15-J22: goi y
+    #  Dung D(n) — ngay TUONG DOI qua chinh ham cua app — chu khong ngay cung,
+    #  de bo thu khong muc theo thoi gian nhu phep thu I29 da tung.
+    NAP_KY = """(d) => {
+      const me = people.find(p => p.perm === 'truong_khoi').id;
+      const ai = people.find(p => p.perm === 'nhan_vien').id;
+      const mk = (code, recur, duePlus, pic, group) => ({
+        schema_version:1, deleted:false, id:'id-'+code, code:code, dept:'d1',
+        title:'Viec '+code, desc:'', pic:pic, coord:'', obj:null, type:'van_hanh',
+        imp:false, urg:false, status:'todo', start:D(duePlus-3), due:D(duePlus),
+        baseDue:D(duePlus), started:null, done:null, progress:60, est:4, act:null,
+        dep:[], blockedReason:null, blockedSince:null, delayTag:null,
+        reopen:0, dueChanges:0, recur:recur, recurGroup:group,
+        createdAt:D(-1), order:0
+      });
+      tasks = [
+        mk('RC-TUAN',  'tuan',     -1, me, 'g-tuan'),    // ky sau +6  -> con 6 ngay, nguong 2  -> CHUA
+        mk('RC-GAN',   'tuan',     -5, me, 'g-gan'),     // ky sau +2  -> con 2 ngay, nguong 2  -> CO
+        mk('RC-THANG', 'thang',   -27, me, 'g-thang'),   // ky sau ~+3 -> nguong 5             -> CO
+        mk('RC-NAM',   'nam',     -10, me, 'g-nam'),     // ky sau ~+355                        -> CHUA
+        mk('RC-NGUOI', 'tuan',     -5, ai, 'g-nguoi'),   // cua NGUOI KHAC                      -> CHUA
+        mk('RC-CU',    'tuan',    -40, me, 'g-chuoi'),   // ky cu trong cung mot chuoi
+        mk('RC-MOI',   'tuan',     -5, me, 'g-chuoi')    // ky moi nhat cua chuoi do            -> CO (1 lan)
+      ];
+      renderAll();
+      return tasks.length;
+    }"""
+    page.evaluate(NAP_KY, {})
+    ma_goi_y = lambda: page.evaluate("() => goiYDinhKy().map(g => g.task.code).sort()")
+    check("J15 chua toi nguong thi IM (tuan, con 6 ngay)", "RC-TUAN" not in ma_goi_y(), ma_goi_y())
+    check("J16 toi nguong thi goi y (tuan, con 2 ngay)", "RC-GAN" in ma_goi_y(), ma_goi_y())
+    check("J17 nguong theo tung chu ky — thang bao truoc 5 ngay",
+          "RC-THANG" in ma_goi_y(), ma_goi_y())
+    check("J18 viec hang nam con xa thi IM", "RC-NAM" not in ma_goi_y(), ma_goi_y())
+    check("J19 KHONG thay chuoi cua nguoi khac", "RC-NGUOI" not in ma_goi_y(), ma_goi_y())
+    check("J20 mot chuoi chi goi y MOT lan, tu ky moi nhat",
+          ma_goi_y().count("RC-MOI") == 1 and "RC-CU" not in ma_goi_y(), ma_goi_y())
+    #  Dung chuoi = xoa chu ky tren ky MOI NHAT. Neu goiYDinhKy() loc theo recur
+    #  ngay luc gom nhom thi ky cu se len lam moc va chuoi khong bao gio dung.
+    page.evaluate("() => { taskOfCode('RC-MOI').recur = null; renderAll(); }")
+    check("J21 xoa chu ky o ky moi nhat thi CA CHUOI dung",
+          "RC-MOI" not in ma_goi_y() and "RC-CU" not in ma_goi_y(), ma_goi_y())
+    page.evaluate("() => { taskOfCode('RC-MOI').recur = 'tuan'; renderAll(); }")
+
+    # ---- J22-J23: goi y vao chuong, dung nhom va dung thu tu
+    check("J22 goi y nam trong nhom dinh_ky cua chuong",
+          page.evaluate("""() => computeAlerts(computeMetrics()).theoNhom.dinh_ky
+                .map(x => x.task.code).sort()""") == sorted(ma_goi_y()),
+          page.evaluate("() => computeAlerts(computeMetrics()).theoNhom.dinh_ky.map(x => x.task.code)"))
+    #  Goi y la loi moi, khong phai van de: no phai xep SAU moi nhac viec khac.
+    check("J23 goi y xep CUOI, khong chen len tren viec qua han",
+          page.evaluate("""() => { const it = computeAlerts(computeMetrics()).items;
+                const i = it.findIndex(x => x.sev === 'dinh_ky');
+                return i < 0 || it.slice(i).every(x => x.sev === 'dinh_ky'); }"""))
+
+    # ---- J24-J28: giao dien
+    page.evaluate("setView('table')")
+    page.evaluate("openModal(taskOfCode('RC-GAN').id, false)")
+    check("J24 o Chu ky co trong bieu mau", page.locator("#mRecur").count() == 1)
+    check("J24b o Chu ky hien dung gia tri dang luu",
+          page.evaluate("document.querySelector('#mRecur').value") == "tuan")
+    check("J25 nut 'Tao viec ky sau' hien khi viec co chu ky",
+          page.locator("#mKySau").count() == 1)
+    truoc = page.evaluate("tasks.length")
+    page.evaluate("document.querySelector('#mKySau').click()")
+    check("J26 bam vao thi mo BIEU MAU TAO VIEC, chua ghi gi xuong DB",
+          page.evaluate("document.querySelector('#mHeadTitle').textContent").strip() == "Tạo việc mới",
+          page.evaluate("document.querySelector('#mHeadTitle').textContent"))
+    check("J26b ten da gan nhan ky moi, khong chong hai nhan",
+          page.evaluate("document.querySelector('#mTitle').value").count("—") == 1,
+          page.evaluate("document.querySelector('#mTitle').value"))
+    check("J26c han da tinh san = ky sau cua viec goc",
+          page.evaluate("document.querySelector('#mDue').value")
+          == page.evaluate("() => congKy(taskOfCode('RC-GAN').due, 'tuan')"),
+          page.evaluate("document.querySelector('#mDue').value"))
+    check("J26d chu ky duoc chep sang ky moi",
+          page.evaluate("document.querySelector('#mRecur').value") == "tuan")
+    page.evaluate("closeModal(true)")
+    check("J27 huy thi khong de lai dong rac nao",
+          page.evaluate("tasks.length") == truoc, page.evaluate("tasks.length"))
+
+    #  Nhan vien khong duoc dat chu ky — dung lai lockFields(), khong viet luat rieng.
+    page.evaluate("enterApp(people.find(p => p.perm === 'nhan_vien')); renderAll()")
+    page.evaluate("setView('table')")
+    page.evaluate("() => { const t = tasks.find(x => x.pic === ME && !x.deleted); openModal(t.id, false); }")
+    check("J28 nhan vien: o Chu ky bi khoa",
+          page.evaluate("document.querySelector('#mRecur').disabled") is True)
+    page.evaluate("closeModal(true)")
+
+    #  J30: moi cot ma mapTask() DOC phai nam trong TASK_COLS.
+    #
+    #  Phep thu nay ra doi vi mot lan THU PHA that bai. Bo "recur, recur_group"
+    #  khoi TASK_COLS ma ca 160 phep thu van xanh — vi bo thu nap du lieu gia
+    #  thang qua mapTask(), khong bao gio chay cau truy van that. Tren may that
+    #  thi PostgREST khong tra ve cot do, mapTask doc ra undefined, va chuc nang
+    #  dinh ky chet lang: khong loi, khong canh bao, chi la khong bao gio goi y.
+    #
+    #  Doi chieu tinh giua hai thu phai khop nhau la cach duy nhat bat duoc no
+    #  ma khong can mot Supabase that.
+    #  r""" — chuoi RAW. Khong co chu r thi Python doc \b thanh ky tu backspace,
+    #  regex khong khop gi, `thieu` luon rong va phep thu luon PASS du app hong.
+    #  Dung la no DA nhu vay mot lan, va chi lo ra luc thu pha.
+    thieu = page.evaluate(r"""() => {
+        const doc = [...mapTask.toString().matchAll(/\bt\.([a-z_]+)/g)].map(m => m[1]);
+        const xin = TASK_COLS.split(',').map(x => x.trim());
+        return [...new Set(doc)].filter(c => !xin.includes(c));
+    }""")
+    check("J30 moi cot mapTask() doc deu co trong TASK_COLS", thieu == [], thieu)
+
+    real = [e for e in errs if "favicon" not in e]
+    check("J31 khong sinh loi Console nao", not real, real)
     page.close()
 
 

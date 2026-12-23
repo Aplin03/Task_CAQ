@@ -42,7 +42,7 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 123 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 161 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
@@ -308,6 +308,85 @@ Vì 4 thẻ số chỉ ghi "Tổng số việc", "Trễ hạn"… mà không ghi
 > Bộ lọc này **chỉ ảnh hưởng màn Tổng quan**. `computeMetrics()` cố ý không bị đụng tới, vì nó còn nuôi đường găng ở Gantt, tồn giờ ở Bảng việc và tiến độ ở màn Kế hoạch — lọc ở đó là ba màn kia đổi theo mà không ai yêu cầu. Phép thử `H6` canh đúng chỗ này.
 
 Người đang được lọc mà biến mất (bị xoá, đổi phòng, đăng nhập tài khoản khác) thì ô tự trả về cả phòng, thay vì hiện 0 việc mà không nói vì sao.
+
+## Công việc định kỳ
+
+Việc lặp đều — kiểm tra vườn hằng tuần, báo cáo hằng tháng, rà soát hằng quý — khai **chu kỳ**
+một lần trong ô *Chu kỳ* của biểu mẫu việc. Từ đó mỗi khi sắp tới kỳ sau, app **gợi ý** tạo việc.
+
+| Chu kỳ | Cộng thêm | Gợi ý trước |
+|---|---|---|
+| Tuần | 7 ngày | 2 ngày |
+| 2 tuần | 14 ngày | 3 ngày |
+| Tháng | 1 tháng | 5 ngày |
+| Quý | 3 tháng | 10 ngày |
+| Năm | 1 năm | 15 ngày |
+
+Báo trước theo từng chu kỳ chứ không một con số chung: nhắc việc hằng năm trước 2 ngày thì vô
+dụng, mà nhắc việc hằng tuần trước 15 ngày thì chuông lúc nào cũng sáng và người ta thôi nhìn nó.
+
+### App KHÔNG tự sinh việc
+
+Nó chỉ gợi ý. Gợi ý hiện ở **hai chỗ**: nhóm *Việc định kỳ* (tông xanh, xếp cuối) trong chuông
+Nhắc việc, và nút **"↻ Tạo việc kỳ sau"** trong hộp sửa của chính việc đó. Bấm vào là mở **đúng
+biểu mẫu tạo việc quen thuộc**, đã điền sẵn — xem lại rồi bấm Lưu. Không có dòng nào vào database
+mà không qua tay người thật.
+
+> Sinh sẵn cả 52 kỳ một lúc thì Gantt đầy việc chưa ai nhận, và sửa mẫu về sau không ảnh hưởng
+> những dòng đã sinh — hai cái dở cùng lúc. Gợi ý từng kỳ tránh được cả hai.
+
+**Chép sang kỳ mới:** tên (gắn nhãn kỳ mới), PIC, kế hoạch, loại việc, phối hợp, ưu tiên, ước
+lượng giờ, chu kỳ. Khoảng cách bắt đầu → hạn giữ nguyên như kỳ trước.
+**Cố ý không chép:** trạng thái, tiến độ, giờ thực tế, mô tả, phụ thuộc, lý do bị chặn, nguyên
+nhân trễ — chép mấy thứ đó là mang lịch sử của kỳ cũ sang kỳ mới.
+
+### Tên việc tự gắn nhãn kỳ
+
+| Chu kỳ | Hậu tố | Ví dụ |
+|---|---|---|
+| tuần, 2 tuần | ` — Tuần WW/YYYY` | `Kiểm tra sâu bệnh — Tuần 03/2027` |
+| tháng | ` — TMM/YYYY` | `Báo cáo sản lượng — T01/2027` |
+| quý | ` — Qn/YYYY` | `Rà soát định mức — Q1/2027` |
+| năm | ` — YYYY` | `Kiểm kê tài sản — 2027` |
+
+Nhờ nhãn này mà 52 việc cùng tên gốc vẫn khác tên nhau, nên chỉ mục unique của
+[`db/patch-04`](db/patch-04-ten-viec-duy-nhat.sql) không chặn, và ô **Phụ thuộc** phân biệt được
+các kỳ — đó đúng là lý do tên việc được bắt phải duy nhất.
+
+Số tuần theo **ISO-8601**, nên *năm của tuần* không phải lúc nào cũng là năm trên lịch: 31/12/2029
+nằm trong `Tuần 01/2030`. Phép thử `J12b` canh chỗ này.
+
+Hàm `tenGoc()` cắt hậu tố cũ trước khi gắn hậu tố mới, nếu không kỳ thứ ba sẽ mang tên
+`… — Tuần 03/2027 — Tuần 04/2027`. Regex cố ý khít nên `Kế hoạch 2027` hay `Báo cáo lô B3` không
+bị đụng tới (`J14`).
+
+### Cộng kỳ: kẹp về ngày cuối tháng
+
+`31/01 + 1 tháng = 28/02`, không phải 03/03. `new Date(y, m+1, 31)` của JavaScript tự tràn sang
+tháng sau; để nó tràn thì việc "cuối tháng" sẽ bò dần sang đầu tháng sau qua từng kỳ. Hàm
+`congThang()` kẹp lại, và `J6`/`J7`/`J8` canh đúng chỗ đó.
+
+### Dừng một chuỗi
+
+Mở **kỳ mới nhất** của chuỗi, đặt ô Chu kỳ về *— không lặp —*, lưu. Không có ngày kết thúc, không
+có nút "bỏ qua kỳ này" — muốn bỏ một kỳ thì đơn giản là không bấm gợi ý.
+
+> Phải xoá trên **kỳ mới nhất**. `goiYDinhKy()` cố ý **không** lọc theo chu kỳ lúc gom nhóm: lọc
+> ở đó thì kỳ vừa tắt rơi khỏi nhóm, kỳ cũ hơn lên làm mốc, và chuỗi vẫn gợi ý tiếp — tức là cái
+> nút dừng không dừng được gì. Phép thử `J21` canh đúng chỗ này.
+
+### Phạm vi và quyền
+
+Gợi ý chỉ hiện với **PIC của kỳ mới nhất**, không phân biệt chức vụ — cùng luật với mọi nhắc việc
+khác. Ô Chu kỳ là ô của sếp: nó nằm trong `FIELD_EL` nên `lockFields()` tự khoá với nhân viên, và
+dưới database thì `guard_employee_fields()` chặn vì `recur` không nằm trong danh sách 6 ô nhân
+viên được sửa. Hai lớp, dùng lại cơ chế sẵn có, không viết luật quyền thứ hai.
+
+### Cần chạy trên database
+
+[`db/patch-07-viec-dinh-ky.sql`](db/patch-07-viec-dinh-ky.sql) — thêm `tasks.recur` và
+`tasks.recur_group`, ràng buộc giá trị, chỉ mục, và **nạp lại `log_task_event()`** để nhật ký ghi
+được hai cột mới. Chưa chạy patch này thì ô Chu kỳ lưu không được.
 
 ## Nhắc việc — chuông góc phải
 
@@ -661,7 +740,7 @@ Trạng thái GĐ 3:
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 123/123 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 161/161 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |
@@ -678,6 +757,7 @@ Trạng thái GĐ 3:
 | Lọc theo PIC trên Tổng quan | ✅ xong |
 | Nhắc việc — chuông + card gọn | ✅ xong — 11 luật, đã thử phá |
 | Đưa nhắc việc + lọc PIC lên bản chạy thật | ✅ xong — `b969e66`, đã kiểm trên domain thật |
+| Công việc định kỳ (tuần/2 tuần/tháng/quý/năm) | ✅ mã xong, ⬜ **chưa chạy** [`db/patch-07`](db/patch-07-viec-dinh-ky.sql) |
 
 > **(†)** Hai dòng này đánh dấu xong theo **báo cáo của người dùng**, không phải do tôi kiểm. Cả
 > hai đều nằm ngoài tầm kiểm chứng từ bên ngoài: Site URL không có endpoint công khai nào đọc

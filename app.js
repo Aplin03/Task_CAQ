@@ -313,6 +313,153 @@ function computeMetrics() {
    gì cho nhân viên. Nó chỉ hiện với trưởng phòng/khối trên việc chính họ làm PIC.
    ========================================================================= */
 
+/* =========================================================================
+   CÔNG VIỆC ĐỊNH KỲ
+
+   Một việc có `recur` là một việc lặp. Các kỳ của cùng một việc nối với nhau
+   bằng `recurGroup`; "kỳ mới nhất" của chuỗi là dòng có hạn lớn nhất.
+
+   App KHÔNG tự sinh việc. Nó chỉ GỢI Ý, và người dùng tạo qua đúng biểu mẫu
+   quen thuộc rồi bấm Lưu. Sinh hàng loạt thì Gantt đầy việc chưa ai nhận, và
+   sửa mẫu về sau không ảnh hưởng những dòng đã sinh — hai cái dở cùng lúc.
+   ========================================================================= */
+
+const RECUR = {
+  tuan:     { label: 'Tuần',   ngay: 7  },
+  hai_tuan: { label: '2 tuần', ngay: 14 },
+  thang:    { label: 'Tháng',  thang: 1 },
+  quy:      { label: 'Quý',    thang: 3 },
+  nam:      { label: 'Năm',    thang: 12 }
+};
+
+/* Báo trước bao nhiêu ngày, theo từng chu kỳ. Cố ý KHÔNG dùng một con số chung:
+   nhắc việc hằng năm trước 2 ngày thì vô dụng, mà nhắc việc hằng tuần trước 15
+   ngày thì chuông lúc nào cũng sáng và người ta thôi nhìn nó. */
+const DAN_TRUOC = { tuan: 2, hai_tuan: 3, thang: 5, quy: 10, nam: 15 };
+
+/** Cộng tháng, KẸP về ngày cuối tháng khi tràn.
+ *  31/01 + 1 tháng = 28/02, không phải 03/03. new Date(y, m+1, 31) của
+ *  JavaScript tự trôi sang tháng sau — đó là lỗi kinh điển, và nếu để nó trôi
+ *  thì việc "cuối tháng" sẽ bò dần sang đầu tháng sau qua từng kỳ. */
+function congThang(ngay, soThang) {
+  const d = parseD(ngay);
+  if (!d) return null;
+  const muon = d.getDate();
+  const t = new Date(d.getFullYear(), d.getMonth() + soThang, 1);
+  const ngayCuoi = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  t.setDate(Math.min(muon, ngayCuoi));
+  return fmt(t);
+}
+
+/** Hạn của kỳ kế tiếp, tính từ một hạn cho trước. */
+function congKy(ngay, recur) {
+  const c = RECUR[recur];
+  if (!ngay || !c) return null;
+  return c.ngay ? addD(ngay, c.ngay) : congThang(ngay, c.thang);
+}
+
+/** Số tuần ISO-8601 và NĂM CỦA TUẦN đó.
+ *  Năm của tuần không phải lúc nào cũng là năm trên lịch: 31/12/2029 nằm trong
+ *  tuần 01 của 2030. Lấy theo thứ Năm của tuần — đúng định nghĩa ISO. */
+function tuanISO(d) {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7));
+  const nam = t.getFullYear();
+  const moc = new Date(nam, 0, 4);
+  moc.setDate(moc.getDate() + 3 - ((moc.getDay() + 6) % 7));
+  return { tuan: 1 + Math.round((t - moc) / (7 * DAY)), nam };
+}
+
+/** Hậu tố kỳ gắn vào tên việc. Nhờ nó mà 52 việc cùng tên gốc vẫn khác tên
+ *  nhau, nên chỉ mục unique của patch-04 không chặn, và ô Phụ thuộc phân biệt
+ *  được các kỳ — đó đúng là lý do tên việc được bắt phải duy nhất. */
+function nhanKy(due, recur) {
+  const d = parseD(due);
+  if (!d || !RECUR[recur]) return '';
+  if (recur === 'tuan' || recur === 'hai_tuan') {
+    const w = tuanISO(d);
+    return ` — Tuần ${p2(w.tuan)}/${w.nam}`;
+  }
+  if (recur === 'thang') return ` — T${p2(d.getMonth() + 1)}/${d.getFullYear()}`;
+  if (recur === 'quy')   return ` — Q${Math.floor(d.getMonth() / 3) + 1}/${d.getFullYear()}`;
+  return ` — ${d.getFullYear()}`;
+}
+
+/* Cắt hậu tố kỳ cũ trước khi gắn hậu tố mới. Không có bước này thì kỳ thứ ba
+   sẽ mang tên "Kiểm tra sâu bệnh — Tuần 03/2027 — Tuần 04/2027".
+   Regex cố ý khít: phải có đúng " — " rồi tới một trong bốn dạng hậu tố, ở
+   CUỐI chuỗi. "Kế hoạch 2027" hay "Báo cáo lô B3" không bị đụng tới. */
+const HAU_TO_KY = / — (Tuần \d{2}\/\d{4}|T\d{2}\/\d{4}|Q[1-4]\/\d{4}|\d{4})$/;
+const tenGoc = s => String(s == null ? '' : s).replace(HAU_TO_KY, '');
+
+/** Tên của việc kỳ kế tiếp. */
+const tenKySau = (t, hanSau) => tenGoc(t.title) + nhanKy(hanSau, t.recur);
+
+/** Các chuỗi định kỳ đang tới lúc cần tạo kỳ sau.
+ *  Hàm thuần, không đụng DOM — bộ thử gọi thẳng, y như computeMetrics(). */
+function goiYDinhKy() {
+  if (!session || !ME) return [];
+
+  /* Gom theo chuỗi, giữ lại kỳ có hạn LỚN NHẤT. Kỳ đó là mốc để tính kỳ sau;
+     lấy nhầm kỳ cũ thì gợi ý sẽ lặp lại mãi một ngày đã qua.
+
+     CỐ Ý không lọc `t.recur` ở vòng này. Người dùng dừng một chuỗi bằng cách xoá
+     chu kỳ trên kỳ MỚI NHẤT. Lọc ở đây thì kỳ đó rơi khỏi nhóm, kỳ cũ hơn lên
+     làm mốc, và chuỗi vẫn gợi ý tiếp — tức là cái nút dừng không dừng được gì. */
+  const moiNhom = new Map();
+  tasks.forEach(t => {
+    if (t.deleted || !t.recurGroup || !t.due) return;
+    const cu = moiNhom.get(t.recurGroup);
+    if (!cu || String(t.due) > String(cu.due)) moiNhom.set(t.recurGroup, t);
+  });
+
+  const ra = [];
+  moiNhom.forEach(t => {
+    if (!t.recur || !RECUR[t.recur]) return;   // kỳ mới nhất đã tắt chu kỳ → chuỗi dừng
+    if (t.pic !== ME) return;          // cùng luật phạm vi với mọi nhắc việc khác
+    if (!canSeeTask(t)) return;
+    const hanSau = congKy(t.due, t.recur);
+    if (!hanSau) return;
+    /* Còn xa thì im. Quá hạn rồi (số âm) thì VẪN gợi ý — trễ tạo không phải lý
+       do để thôi nhắc. */
+    if (diffD(TODAY, hanSau) > DAN_TRUOC[t.recur]) return;
+    ra.push({ task: t, hanSau, ten: tenKySau(t, hanSau) });
+  });
+  return ra;
+}
+
+/** Dòng chữ nhỏ cạnh ô Chu kỳ: nói rõ kỳ sau rơi vào ngày nào và nhắc trước mấy
+ *  ngày. Không có nó thì người ta chọn "Quý" mà không biết mình vừa hẹn ngày nào. */
+function ghiChuChuKy(t) {
+  if (!t.recur || !RECUR[t.recur]) return 'Việc làm một lần.';
+  if (!t.due) return 'Cần có hạn thì mới tính được kỳ sau.';
+  return `Kỳ sau: ${viDate(congKy(t.due, t.recur))} · gợi ý trước ${DAN_TRUOC[t.recur]} ngày.`;
+}
+
+/** Mở biểu mẫu TẠO VIỆC cho kỳ kế tiếp, đã điền sẵn.
+ *  Cố ý KHÔNG ghi thẳng xuống database: mỗi dòng việc vẫn phải do một người
+ *  thật xem lại rồi bấm Lưu. */
+function moKySau(id) {
+  const g = taskOf(id);
+  if (!g || !g.recur || !RECUR[g.recur]) { toast('Việc này không có chu kỳ.', 'err'); return; }
+  const hanSau = congKy(g.due, g.recur);
+  if (!hanSau) { toast('Việc này chưa có hạn nên không tính được kỳ sau.', 'err'); return; }
+  toggleBell(false);
+  closeSide();
+  openModal(null, false, {
+    title: tenKySau(g, hanSau),
+    pic: g.pic, obj: g.obj, type: g.type, coord: g.coord,
+    imp: g.imp, urg: g.urg, est: g.est,
+    recur: g.recur, recurGroup: g.recurGroup,
+    due: hanSau,
+    /* Giữ nguyên khoảng cách bắt đầu → hạn của kỳ trước. Việc kéo dài 10 ngày
+       thì kỳ sau cũng nên có 10 ngày, chứ không phải mặc định 7. */
+    start: (g.start && g.due) ? addD(hanSau, -diffD(g.start, g.due)) : TODAY
+  });
+  /* Cố ý KHÔNG chép: status, progress, act, desc, dep, blockedReason, delayTag.
+     Chép mấy thứ đó là mang lịch sử của kỳ cũ sang kỳ mới. */
+}
+
 const ALERT_CFG = {
   sapDenHan:       3,    // ngày: coi là "sắp đến hạn" khi hạn nằm trong khoảng này
   tienDoThap:      50,   // %: sắp đến hạn mà tiến độ dưới mức này thì cảnh báo sớm
@@ -325,7 +472,10 @@ const ALERT_CFG = {
 const ALERT_SEV = {
   do:   { tone: 'red',    label: 'Quá hạn',         ic: '!' },
   cam:  { tone: 'orange', label: 'Sắp đến hạn',     ic: '◷' },
-  vang: { tone: 'yellow', label: 'Thiếu & lệch thông tin', ic: '?' }
+  vang: { tone: 'yellow', label: 'Thiếu & lệch thông tin', ic: '?' },
+  /* Gợi ý, không phải vấn đề. Tông xanh và xếp cuối: nhuộm đỏ một lời mời là
+     làm hỏng ý nghĩa của màu đỏ ở ba nhóm trên. */
+  dinh_ky: { tone: 'blue', label: 'Việc định kỳ', ic: '↻' }
 };
 
 /** Nhãn ô dùng trong câu "cần điền ..." — nói tên ô như người dùng thấy trên màn hình. */
@@ -434,13 +584,22 @@ function computeAlerts(M) {
     });
   }
 
+  /* Gợi ý tạo việc kỳ sau. Không gắn `field` nào: đây là việc TẠO MỚI, không
+     phải điền vào ô nào, nên luật canEditField không áp dụng — giống các luật
+     thuần nhắc nhở như sap_den_han. */
+  goiYDinhKy().forEach(g => {
+    items.push({ ma: 'ky_sau', sev: 'dinh_ky', task: g.task, field: null,
+                 hanSau: g.hanSau, ten: g.ten,
+                 chu: `Tới kỳ ${RECUR[g.task.recur].label.toLowerCase()} kế tiếp — hạn ${viDate(g.hanSau)}.` });
+  });
+
   /* Việc gấp lên trước; cùng mức thì việc nào trễ nhiều hơn / đến hạn sớm hơn lên trước. */
-  const thuTuSev = { do: 0, cam: 1, vang: 2 };
+  const thuTuSev = { do: 0, cam: 1, vang: 2, dinh_ky: 3 };
   items.sort((a, b) => (thuTuSev[a.sev] - thuTuSev[b.sev])
     || (overdueDays(b.task) - overdueDays(a.task))
     || String(a.task.due || '9999').localeCompare(String(b.task.due || '9999')));
 
-  const theoNhom = { do: [], cam: [], vang: [] };
+  const theoNhom = { do: [], cam: [], vang: [], dinh_ky: [] };
   items.forEach(x => theoNhom[x.sev].push(x));
   return { items, n: items.length, theoNhom };
 }
@@ -541,6 +700,7 @@ let session = null;                    // { personId, perm, dept, block, at }
 const svgI = (p, sw) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw || 1.9}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC = {
   clock:  svgI('<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3 1.8"/>'),
+  repeat: svgI('<path d="M4 11a8 8 0 0113.7-5.6"/><path d="M18 3v5h-5"/><path d="M20 13a8 8 0 01-13.7 5.6"/><path d="M6 21v-5h5"/>'),
   check:  svgI('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.6),
   plus:   svgI('<path d="M12 5v14M5 12h14"/>', 2.3),
   flag:   svgI('<path d="M5 21V4"/><path d="M5 4h12l-2.6 4L17 12H5"/>'),
@@ -1226,7 +1386,8 @@ function blankTask() {
     start: TODAY, due: addD(TODAY, 7), baseDue: null,
     started: null, done: null, progress: 0, est: null, act: null,
     dep: [], blockedReason: null, blockedSince: null, delayTag: null,
-    reopen: 0, dueChanges: 0, createdAt: TODAY, order: tasks.length
+    reopen: 0, dueChanges: 0, recur: null, recurGroup: null,
+    createdAt: TODAY, order: tasks.length
   };
 }
 /* ---------- Phụ thuộc: chọn theo TÊN việc, lưu theo MÃ việc ----------
@@ -1320,9 +1481,10 @@ function newTask() {
   openModal(null);
 }
 /** ro: ép chế độ chỉ xem. Bỏ trống thì tự suy ra theo màn đang mở. */
-function openModal(id, ro) {
+/** @param {object} [preset] Chỉ dùng khi tạo mới: các ô điền sẵn (xem moKySau). */
+function openModal(id, ro, preset) {
   const isNew = !id;
-  const t = isNew ? blankTask() : taskOf(id);
+  const t = isNew ? Object.assign(blankTask(), preset || {}) : taskOf(id);
   if (!t) { toast('Không tìm thấy việc.', 'err'); return; }
   /* Việc ngoài phạm vi không hiện trên màn nào, nhưng vẫn chặn ở đây phòng khi
      có ai gọi thẳng openModal('T-xxx') bằng mã việc đoán được. */
@@ -1373,7 +1535,8 @@ function openModal(id, ro) {
 const FIELD_EL = {
   title: '#mTitle', desc: '#mDesc', status: '#mStatus', pic: '#mPic', coord: '#mCoord', obj: '#mObj',
   type: '#mType', imp: '#mEis', start: '#mStart', due: '#mDue', est: '#mEst',
-  progress: '#mProg', act: '#mAct', dep: '#mDepAdd', blockedReason: '#mBlock', delayTag: '#mDelay'
+  progress: '#mProg', act: '#mAct', dep: '#mDepAdd', blockedReason: '#mBlock', delayTag: '#mDelay',
+  recur: '#mRecur'
 };
 function lockFields(t) {
   Object.entries(FIELD_EL).forEach(([f, sel]) => {
@@ -1419,6 +1582,8 @@ function renderModalBody(t, isNew) {
       ${prop(IC.flag, 'Ưu tiên', segEis)}
       ${prop(IC.cal, 'Bắt đầu → Hạn', `<input id="mStart" type="date" value="${t.start || ''}"> <span class="muted">→</span> <input id="mDue" type="date" value="${t.due || ''}">`, 'errDue')}
       ${prop(IC.gauge, 'Ước lượng', `<input id="mEst" type="number" min="0" step="1" style="width:84px" value="${t.est ?? ''}" placeholder="giờ"> <span class="muted" style="font-size:12px">giờ</span>`, 'errEst')}
+      ${prop(IC.repeat, 'Chu kỳ', `<select id="mRecur">${optList(Object.entries(RECUR), t.recur, e => e[1].label, '— không lặp —')}</select>
+        <span class="muted" style="font-size:11.5px" id="mRecurNote">${esc(t.recur ? ghiChuChuKy(t) : 'Việc làm một lần.')}</span>`)}
     </div>
 
     <div class="lockline">
@@ -1430,6 +1595,9 @@ function renderModalBody(t, isNew) {
 
     <button type="button" class="btn ghost sm" id="mToggleDetail" style="margin-top:12px">
       ${mDetail ? '− Ẩn chi tiết' : '+ Thêm chi tiết'}</button>
+    ${!isNew && t.recur && RECUR[t.recur] ? `<button type="button" class="btn ghost sm" id="mKySau"
+      style="margin-top:12px;margin-left:8px" title="Mở biểu mẫu tạo việc kỳ kế tiếp, đã điền sẵn">
+      ↻ Tạo việc kỳ sau</button>` : ''}
 
     <div id="mDetailBox" style="${mDetail ? '' : 'display:none'}">
       <div class="props" style="border-top:0;padding-top:4px">
@@ -1464,7 +1632,18 @@ function renderModalBody(t, isNew) {
     $('#mDetailBox').style.display = mDetail ? '' : 'none';
     $('#mToggleDetail').textContent = mDetail ? '− Ẩn chi tiết' : '+ Thêm chi tiết';
   });
+  /* Đổi chu kỳ thì cập nhật luôn dòng ghi chú — chọn xong mà không thấy gì đổi
+     thì người ta không biết mình vừa hẹn ngày nào. */
+  const dongBoGhiChuKy = () => {
+    const el = $('#mRecurNote');
+    if (!el) return;
+    el.textContent = ghiChuChuKy({ recur: $('#mRecur').value || null, due: $('#mDue').value || null });
+  };
+  if ($('#mRecur')) $('#mRecur').addEventListener('change', dongBoGhiChuKy);
+  if ($('#mKySau')) $('#mKySau').addEventListener('click', () => moKySau(mId));
+
   $('#mDue').addEventListener('change', () => {
+    dongBoGhiChuKy();
     const t2 = taskOf(mId);
     if (t2 && t2.baseDue && $('#mDue').value !== t2.baseDue)
       $('#errDue').innerHTML = `<span style="color:var(--amber)">Dời hạn sẽ được ghi nhận (hạn gốc ${viDate(t2.baseDue)} giữ nguyên).</span>`;
@@ -1599,6 +1778,10 @@ async function saveModal() {
   t.dep = put('dep', dep, t.dep);
   t.blockedReason = put('blockedReason', block, t.blockedReason);
   t.delayTag = put('delayTag', delay, t.delayTag);
+  t.recur = put('recur', $('#mRecur') ? ($('#mRecur').value || null) : t.recur, t.recur);
+  /* Cấp mã chuỗi ngay trong bộ nhớ chứ không để mỗi taskToRow() làm: hai nơi tự
+     sinh mã riêng thì dòng trong bộ nhớ và dòng dưới DB mang hai mã khác nhau. */
+  if (t.recur && !t.recurGroup) t.recurGroup = newId();
   const stPicked = ($('#mStatus .on') || {}).dataset ? $('#mStatus .on').dataset.st : t.status;
   const newSt = put('status', stPicked, oldSt);
 
@@ -1970,15 +2153,20 @@ function renderBellPanel(A) {
   }
   let h = `<div class="bh">Nhắc việc<span class="sp"></span>
     <span class="tag">${A.n} mục</span></div>`;
-  ['do', 'cam', 'vang'].forEach(k => {
+  ['do', 'cam', 'vang', 'dinh_ky'].forEach(k => {
     const ds = A.theoNhom[k];
     if (!ds.length) return;
     const S = ALERT_SEV[k];
     h += `<div class="bsec">${esc(S.label)} · ${ds.length}</div>`;
     ds.slice(0, MOI_NHOM_TOI_DA).forEach(x => {
-      h += `<button type="button" class="alert ${S.tone}" data-alert="${esc(x.task.id)}" data-ma="${esc(x.ma)}">
+      /* Dòng định kỳ mở BIỂU MẪU TẠO VIỆC, không mở card chỉ-xem như các dòng
+         khác — việc kỳ sau chưa tồn tại thì không có gì mà xem. */
+      const moc = x.sev === 'dinh_ky'
+        ? `data-kysau="${esc(x.task.id)}"`
+        : `data-alert="${esc(x.task.id)}"`;
+      h += `<button type="button" class="alert ${S.tone}" ${moc} data-ma="${esc(x.ma)}">
         <span class="ic">${S.ic}</span>
-        <div><span class="nm">${esc(x.task.title)}</span>
+        <div><span class="nm">${esc(x.sev === 'dinh_ky' ? x.ten : x.task.title)}</span>
         <span class="d">${esc(x.chu)}</span></div></button>`;
     });
     /* Còn dư thì KHÔNG nhồi hết vào popup — đẩy sang Bảng việc, chỗ đọc được tử tế. */
@@ -2272,12 +2460,13 @@ const COL_VI = {
   done_date: 'ngày xong', started_date: 'ngày bắt đầu', deleted: 'xoá việc',
   code: 'mã việc', baseline_due_date: 'hạn gốc', due_changes: 'số lần dời hạn',
   reopen_count: 'số lần mở lại', objective_id: 'nội dung kế hoạch',
-  work_type: 'loại việc', is_important: 'quan trọng', is_urgent: 'khẩn'
+  work_type: 'loại việc', is_important: 'quan trọng', is_urgent: 'khẩn',
+  recur: 'chu kỳ', recur_group: 'chuỗi định kỳ'
 };
 
 /* Danh sách cột dùng cho MỌI truy vấn tasks — kể cả select sau khi ghi, để dòng
    trả về luôn đủ trường cho mapTask(). Một chỗ khai báo, không lệch được. */
-const TASK_COLS = 'id, code, dept_id, title, description, status, pic_id, coordinators, objective_id, work_type, is_important, is_urgent, start_date, due_date, baseline_due_date, started_date, done_date, progress, estimate_hours, actual_hours, depends_on, due_changes, reopen_count, blocked_reason, blocked_since, delay_tag, deleted, created_at';
+const TASK_COLS = 'id, code, dept_id, title, description, status, pic_id, coordinators, objective_id, work_type, is_important, is_urgent, start_date, due_date, baseline_due_date, started_date, done_date, progress, estimate_hours, actual_hours, depends_on, due_changes, reopen_count, blocked_reason, blocked_since, delay_tag, deleted, created_at, recur, recur_group';
 const PERSON_COLS = 'id, user_id, dept_id, username, email, full_name, job_title, perm, team, wip_limit, weekly_cap, active';
 const OBJ_COLS = 'id, dept_id, name, fiscal_year, owner_id';
 
@@ -2299,6 +2488,7 @@ function mapTask(t, order) {
     blockedReason: t.blocked_reason, blockedSince: t.blocked_since,
     delayTag: t.delay_tag ? (DELAY_IN[t.delay_tag] || null) : null,
     reopen: t.reopen_count ?? 0, dueChanges: t.due_changes ?? 0,
+    recur: t.recur || null, recurGroup: t.recur_group || null,
     createdAt: (t.created_at || '').slice(0, 10) || null,
     order: order === undefined ? 0 : order
   };
@@ -2332,7 +2522,14 @@ const taskToRow = t => ({
   depends_on: t.dep || [],
   blocked_reason: t.blockedReason || null,
   blocked_since: t.blockedSince || null,
-  delay_tag: t.delayTag ? (DELAY_OUT[t.delayTag] || null) : null
+  delay_tag: t.delayTag ? (DELAY_OUT[t.delayTag] || null) : null,
+  recur: t.recur || null,
+  /* Chuỗi định kỳ. Khai chu kỳ lần đầu thì cấp mã ngay tại đây — đó là lúc một
+     chuỗi ra đời. Không có mã thì goiYDinhKy() không gom được các kỳ lại, và
+     chu kỳ khai xong sẽ không bao giờ gợi ý gì.
+     Tắt chu kỳ thì GIỮ LẠI mã, không xoá: mã đó là thứ cho biết dòng này thuộc
+     chuỗi nào, và goiYDinhKy() cần nó để thấy "kỳ mới nhất đã tắt → dừng". */
+  recur_group: t.recurGroup || (t.recur ? newId() : null)
 });
 
 async function loadFromDb() {
@@ -2514,6 +2711,12 @@ document.addEventListener('click', e => {
    hành vi chồng chéo khó lần. */
 document.addEventListener('click', e => {
   if (e.target.closest('#btnBell')) { e.stopPropagation(); toggleBell(); return; }
+
+  /* Dòng gợi ý định kỳ: mở biểu mẫu tạo việc, không mở card chỉ-xem. Phải đứng
+     TRƯỚC [data-alert] trong chuỗi kiểm, dù hai thuộc tính không bao giờ cùng
+     xuất hiện — đặt sai thứ tự là lỗi âm thầm nếu sau này có dòng mang cả hai. */
+  const ks = e.target.closest('[data-kysau]');
+  if (ks) { e.stopPropagation(); moKySau(ks.dataset.kysau); return; }
 
   const dong = e.target.closest('[data-alert]');
   if (dong) {

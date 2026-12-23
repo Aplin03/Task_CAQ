@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-123 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+161 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -35,6 +35,7 @@ python -m playwright install chromium
 | F | Ghi hỏng thì lỗi ném ra ngoài, không nuốt lặng |
 | G | Card công việc: ô **Phụ thuộc** chọn theo TÊN mà lưu bằng MÃ · nhãn "Kế hoạch" · ô Phối hợp không còn chữ gợi ý · tên việc phải duy nhất trong phòng · ô Phụ thuộc bị khoá đúng cách (cả dropdown lẫn nút ×, kể cả khi vẽ lại) |
 | H | Tổng quan: lọc theo PIC · `— việc chưa gán ai —` · PIC biến mất thì tự trả về cả phòng · **bộ lọc không lan sang màn khác** |
+| J | Công việc định kỳ: cộng kỳ có kẹp ngày cuối tháng (`J1`–`J8`) · nhãn kỳ ISO-8601 và `tenGoc()` (`J9`–`J14b`) · luật gợi ý + ngưỡng + phạm vi + dừng chuỗi (`J15`–`J23`) · giao diện (`J24`–`J28`) · **`TASK_COLS` khớp `mapTask()`** (`J30`) |
 | I | Nhắc việc: 11 luật một-một (`I1`–`I10`) · **phạm vi** (`I11`–`I16`) · chuông/bảng/card gọn qua DOM (`I17`–`I26`) · nhắc tự biến mất sau khi sửa (`I27`–`I29`) · Console sạch (`I30`) |
 
 > Khối G và H đã được **thử phá có chủ đích**: cho bộ lọc Tổng quan lan sang
@@ -56,6 +57,25 @@ viết ngày cứng. Ngày cứng thì bộ thử tự mục theo thời gian: h
 Phần kiểm phạm vi (`I11`–`I16`) là phần quan trọng nhất: nhân viên **không** thấy việc
 người khác, **không** thấy nhóm thiếu-thông-tin (vì cả 4 ô đều khoá với họ), trưởng khối
 cũng **chỉ** thấy việc mình là PIC, và việc chưa gán PIC thì **chỉ** sếp thấy.
+
+### Khối J — hai bài học đắt
+
+**Một lần thử phá thất bại, và nó đẻ ra `J30`.** Bỏ `recur, recur_group` khỏi `TASK_COLS` mà
+cả bộ vẫn xanh — vì bộ thử nạp dữ liệu giả thẳng qua `mapTask()`, không bao giờ chạy câu truy
+vấn thật. Trên máy thật thì PostgREST không trả về cột đó, `mapTask` đọc ra `undefined`, và
+chức năng định kỳ chết lặng: không lỗi, không cảnh báo, chỉ là không bao giờ gợi ý. `J30` đối
+chiếu tĩnh giữa `TASK_COLS` và các cột `mapTask()` thật sự đọc — cách duy nhất bắt được nó mà
+không cần một Supabase thật.
+
+**`J30` lúc mới viết là một phép thử RỖNG.** Chuỗi JS nằm trong `"""..."""` của Python, nên
+`\b` trong regex bị Python đọc thành ký tự backspace. Regex không khớp gì, danh sách thiếu
+luôn rỗng, và phép thử luôn PASS kể cả khi app hỏng. Chỉ lộ ra vì có bước thử phá. Nay dùng
+`r"""` — và đó là lý do dòng chú thích ngay trên nó tồn tại.
+
+> Khối J đã **thử phá có chủ đích** 6 lần: bỏ kẹp ngày cuối tháng, bỏ `tenGoc()`, bỏ lọc theo
+> PIC, nới ngưỡng `DAN_TRUOC`, bỏ cột khỏi `TASK_COLS`, và lọc `recur` ngay lúc gom nhóm.
+> → lần lượt đỏ ở `J6/J7/J8`, `J13/J13b/J14b`, `J19`, `J15/J18`, `J30`, `J21`. Cả sáu đều bị
+> bắt. `app.js` phục hồi sau mỗi lần và **đối chiếu sha256 là khớp**.
 
 > Khối I đã **thử phá có chủ đích** 5 lần: bỏ lọc `canEditField`, bỏ lọc theo PIC, đổi
 > ngưỡng `sapDenHan`, bỏ điều kiện loại trừ của `qua_han_lau`, cho badge hiện số 0.
