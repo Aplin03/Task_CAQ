@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-161 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+163 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -58,7 +58,7 @@ Phần kiểm phạm vi (`I11`–`I16`) là phần quan trọng nhất: nhân vi
 người khác, **không** thấy nhóm thiếu-thông-tin (vì cả 4 ô đều khoá với họ), trưởng khối
 cũng **chỉ** thấy việc mình là PIC, và việc chưa gán PIC thì **chỉ** sếp thấy.
 
-### Khối J — hai bài học đắt
+### Khối J — ba bài học đắt
 
 **Một lần thử phá thất bại, và nó đẻ ra `J30`.** Bỏ `recur, recur_group` khỏi `TASK_COLS` mà
 cả bộ vẫn xanh — vì bộ thử nạp dữ liệu giả thẳng qua `mapTask()`, không bao giờ chạy câu truy
@@ -71,6 +71,13 @@ không cần một Supabase thật.
 `\b` trong regex bị Python đọc thành ký tự backspace. Regex không khớp gì, danh sách thiếu
 luôn rỗng, và phép thử luôn PASS kể cả khi app hỏng. Chỉ lộ ra vì có bước thử phá. Nay dùng
 `r"""` — và đó là lý do dòng chú thích ngay trên nó tồn tại.
+
+**Bài thứ ba đến từ máy chạy thật, không bộ thử nào bắt được.** Người dùng tạo việc có chu
+kỳ và nhận `invalid input syntax for type uuid: "nhap-1797992894625-942"`. Tôi đã cấp mã chuỗi
+`recur_group` bằng `newId()` — hàm cố ý sinh mã TẠM cho dòng chưa tồn tại dưới database, không
+bao giờ được gửi đi. Còn `recur_group` thì **có** được gửi. Cả 161 phép thử đều xanh vì không
+phép nào chạm tới Postgres. `J31` nay đối chiếu tĩnh ngay tại `taskToRow()`: mọi cột kiểu `uuid`
+phải nhận đúng dạng `uuid`. Đã dựng lại đúng lỗi cũ để xác nhận nó đỏ.
 
 > Khối J đã **thử phá có chủ đích** 6 lần: bỏ kẹp ngày cuối tháng, bỏ `tenGoc()`, bỏ lọc theo
 > PIC, nới ngưỡng `DAN_TRUOC`, bỏ cột khỏi `TASK_COLS`, và lọc `recur` ngay lúc gom nhóm.

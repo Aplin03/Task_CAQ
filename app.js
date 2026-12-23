@@ -1377,6 +1377,28 @@ function newId() {
   const d = new Date();
   return `nhap-${d.getTime()}-${String(Math.floor(Math.random() * 900) + 100)}`;
 }
+
+/** UUID v4 THẬT, để gửi xuống cột kiểu uuid.
+ *
+ *  KHÔNG dùng newId() cho việc này. newId() cố ý sinh mã tạm dạng
+ *  "nhap-1797992894625-942" cho dòng chưa tồn tại dưới database — nó không bao
+ *  giờ được gửi đi, vì Postgres tự cấp id lúc insert. Tôi đã lỡ dùng nó cho
+ *  tasks.recur_group và Postgres từ chối thẳng:
+ *      invalid input syntax for type uuid: "nhap-1797992894625-942"
+ *  Lỗi chỉ lộ khi ghi thật, vì bộ thử không chạm tới database.
+ */
+function newGroupId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  /* Dự phòng cho ngữ cảnh không có randomUUID. getRandomValues có ở mọi nơi
+     randomUUID có, và thêm vài nơi nữa. */
+  const b = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;      // phiên bản 4
+  b[8] = (b[8] & 0x3f) | 0x80;      // biến thể RFC 4122
+  const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 function blankTask() {
   return {
     schema_version: 1, deleted: false, _new: true,
@@ -1781,7 +1803,7 @@ async function saveModal() {
   t.recur = put('recur', $('#mRecur') ? ($('#mRecur').value || null) : t.recur, t.recur);
   /* Cấp mã chuỗi ngay trong bộ nhớ chứ không để mỗi taskToRow() làm: hai nơi tự
      sinh mã riêng thì dòng trong bộ nhớ và dòng dưới DB mang hai mã khác nhau. */
-  if (t.recur && !t.recurGroup) t.recurGroup = newId();
+  if (t.recur && !t.recurGroup) t.recurGroup = newGroupId();
   const stPicked = ($('#mStatus .on') || {}).dataset ? $('#mStatus .on').dataset.st : t.status;
   const newSt = put('status', stPicked, oldSt);
 
@@ -2529,7 +2551,7 @@ const taskToRow = t => ({
      chu kỳ khai xong sẽ không bao giờ gợi ý gì.
      Tắt chu kỳ thì GIỮ LẠI mã, không xoá: mã đó là thứ cho biết dòng này thuộc
      chuỗi nào, và goiYDinhKy() cần nó để thấy "kỳ mới nhất đã tắt → dừng". */
-  recur_group: t.recurGroup || (t.recur ? newId() : null)
+  recur_group: t.recurGroup || (t.recur ? newGroupId() : null)
 });
 
 async function loadFromDb() {

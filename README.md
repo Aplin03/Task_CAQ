@@ -42,7 +42,7 @@ Bốn bộ, kiểm bốn thứ khác hẳn nhau. **Không bộ nào thay thế b
 | `test-rls.cmd` | Người lạ cầm anon key thì thấy được gì | `config.js` đã điền key |
 | `db/rls-tests.sql` | **Lõi của RLS**: nhân viên đã đăng nhập sửa được gì | SQL Editor của Supabase |
 
-`test.cmd` — 161 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
+`test.cmd` — 163 phép thử trên **Chromium thật** (Playwright), không cần Supabase: nạp dữ liệu giả
 **đúng hình dạng PostgREST trả về** rồi gọi thẳng các hàm thật, vẽ cả 7 màn hình và đọc Console.
 Cách cài và danh sách từng khối: [`test/README.md`](test/README.md).
 
@@ -740,7 +740,7 @@ Trạng thái GĐ 3:
 | Chạy `db/rls-tests.sql` | ✅ **cả 11 khối 0→10 qua**, không khối nào ném FAIL |
 | Viết Edge Function `admin-create-user` | ✅ viết xong, ⏳ chưa triển khai |
 | Nối `index.html` vào dữ liệu thật, bỏ demo | ✅ xong |
-| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 161/161 đạt |
+| Kiểm thử giao diện trên Chromium thật (`test.cmd`) | ✅ 163/163 đạt |
 | Kiểm anon key không đọc được gì (`test-rls.cmd`) | ✅ **21/21 đạt** |
 | Tắt tự đăng ký trên Dashboard | ✅ xong — `disable_signup = true` |
 | Áp `db/patch-01-siet-doc-phong-khoi.sql` | ⬜ chưa — không còn gấp sau khi tắt tự đăng ký |

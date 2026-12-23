@@ -782,8 +782,39 @@ def run(browser, cfg):
     }""")
     check("J30 moi cot mapTask() doc deu co trong TASK_COLS", thieu == [], thieu)
 
+    #  J31: moi cot kieu uuid phai nhan dung dang uuid.
+    #
+    #  Phep thu nay ra doi tu mot LOI THAT tren may chay that:
+    #      invalid input syntax for type uuid: "nhap-1797992894625-942"
+    #  Toi dung newId() de cap ma chuoi cho recur_group. newId() co y sinh ma
+    #  TAM dang "nhap-<thoi diem>-<so>" cho dong chua ton tai duoi database —
+    #  no khong bao gio duoc gui di, vi Postgres tu cap id luc insert. Con
+    #  recur_group thi CO duoc gui di, va Postgres tu choi thang.
+    #
+    #  Ca 161 phep thu truoc do deu xanh, vi khong phep nao cham toi database.
+    #  Doi chieu tinh ngay tai taskToRow() la cach bat duoc no ma khong can mot
+    #  Supabase that.
+    xau = page.evaluate(r"""() => {
+        const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        const COT_UUID = ['pic_id', 'objective_id', 'recur_group'];
+        const t = Object.assign(blankTask(), { recur: 'tuan', recurGroup: null, pic: null, obj: null });
+        const row = taskToRow(t);
+        const hong = COT_UUID.filter(c => row[c] !== null && !UUID.test(String(row[c])));
+        //  recur_group BAT BUOC phai duoc cap ma khi co chu ky — null o day nghia
+        //  la chuoi khong bao gio gom duoc, va chu ky khai xong se khong goi y gi.
+        if (row.recur_group === null) hong.push('recur_group/khong-duoc-cap-ma');
+        return hong.map(c => c + '=' + row[c]);
+    }""")
+    check("J31 cot kieu uuid chi nhan dung dang uuid", xau == [], xau)
+    check("J31b newGroupId() sinh uuid v4 hop le, khac nhau moi lan",
+          page.evaluate(r"""() => {
+              const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+              const a = Array.from({length: 50}, () => newGroupId());
+              return a.every(x => UUID.test(x)) && new Set(a).size === 50;
+          }"""))
+
     real = [e for e in errs if "favicon" not in e]
-    check("J31 khong sinh loi Console nao", not real, real)
+    check("J32 khong sinh loi Console nao", not real, real)
     page.close()
 
 
