@@ -12,7 +12,7 @@ Ba bộ, kiểm ba thứ khác hẳn nhau. Cả ba đều **không thay thế** 
 
 ## `test.cmd` — giao diện
 
-163 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
+174 phép thử, chạy trên **Chromium thật** qua Playwright. Không cần Supabase: nó nạp
 dữ liệu giả **đúng hình dạng PostgREST trả về** vào trang rồi gọi thẳng các hàm thật.
 
 Lần đầu phải cài (một lần, không cần quyền admin):
@@ -37,6 +37,32 @@ python -m playwright install chromium
 | H | Tổng quan: lọc theo PIC · `— việc chưa gán ai —` · PIC biến mất thì tự trả về cả phòng · **bộ lọc không lan sang màn khác** |
 | J | Công việc định kỳ: cộng kỳ có kẹp ngày cuối tháng (`J1`–`J8`) · nhãn kỳ ISO-8601 và `tenGoc()` (`J9`–`J14b`) · luật gợi ý + ngưỡng + phạm vi + dừng chuỗi (`J15`–`J23`) · giao diện (`J24`–`J28`) · **`TASK_COLS` khớp `mapTask()`** (`J30`) |
 | I | Nhắc việc: 11 luật một-một (`I1`–`I10`) · **phạm vi** (`I11`–`I16`) · chuông/bảng/card gọn qua DOM (`I17`–`I26`) · nhắc tự biến mất sau khi sửa (`I27`–`I29`) · Console sạch (`I30`) |
+| K | Gantt: thanh ngày tháng và cột tên việc **đứng yên khi cuộn** — cuộn dọc, cuộn ngang, cuộn cả hai (`K1`–`K7`) · thanh ngày nằm trên các thanh việc (`K8`) · sticky thật chứ không phải `fixed` (`K9`) · nền đục (`K9b`)
+
+### Khối K — vì sao đọc CSS không đủ
+
+`.ghead` trong `index.html` có `position:sticky;top:0` từ lâu, nhưng `renderGantt()` lại đặt
+`style="height:30px;position:relative"` **nội tuyến** lên chính phần tử đó. Style nội tuyến
+luôn thắng selector class, nên thanh ngày tháng **chưa bao giờ** dính — mà mở file CSS ra
+thì vẫn thấy `sticky` nằm đó, tưởng là xong. Chỉ đo `getComputedStyle()` mới thấy `relative`.
+
+Vì thế khối K không đọc CSS. Nó **cuộn thật** rồi đo `getBoundingClientRect()`:
+
+| | trước khi sửa | sau khi sửa |
+|---|---|---|
+| cột tên việc, sau khi cuộn 400px | `+1px` | `+1px` |
+| thanh ngày tháng, sau khi cuộn 400px | **`−399px`** | `+1px` |
+
+`K1` tồn tại vì 6 việc × 44px không chạm `max-height:66vh`, tức `#gwrap` **không có thanh
+cuộn** — đo "dính khi cuộn" trên một khung không cuộn được thì phép thử nào cũng xanh mà
+không chứng minh gì. Khối K nhân bản lên 46 việc và kéo một việc ra +120 ngày để có cả hai
+chiều cuộn, rồi `K1` canh rằng điều đó thật sự xảy ra.
+
+> Khối K đã **thử phá có chủ đích** 3 lần: đặt lại `position:relative` nội tuyến → 5 phép thử
+> đỏ (`K3`, `K4`, `K5`, `K7`, `K8`); đổi `sticky` thành `fixed` trong CSS → `K9` bắt được bằng
+> bề rộng (`thanh: 0` so với `cha: 3588`) trong khi `K4` vẫn xanh đúng như phải thế; bỏ
+> `background` của `.ghead` → chỉ `K9b` đỏ, vì `elementFromPoint` ở `K8` không nhìn thấy
+> sự trong suốt.
 
 > Khối G và H đã được **thử phá có chủ đích**: cho bộ lọc Tổng quan lan sang
 > `computeMetrics()`, cho dropdown hiện mã thay vì tên, bỏ lọc việc đã chọn, bỏ khoá

@@ -817,6 +817,112 @@ def run(browser, cfg):
     check("J32 khong sinh loi Console nao", not real, real)
     page.close()
 
+    # ============ K. GANTT — THANH NGAY THANG DINH KHI CUON ============
+    print("\nK. Gantt — thanh ngay thang phai dinh lai khi cuon doc")
+    page, errs, missing = new_page(browser)
+    page.goto(BASE + "/index.html", wait_until="networkidle")
+    page.wait_for_function("typeof sb !== 'undefined' && sb !== null", timeout=25000)
+    page.evaluate(SEED_JS, {"blocks": BLOCKS, "depts": DEPT, "people": PEOPLE,
+                            "objs": OBJS, "tasks": TASKS})
+    page.evaluate("enterApp(people.find(p => p.perm === 'truong_khoi'))")
+
+    #  6 viec x 44px = 264px, chua cham max-height:66vh nen #gwrap KHONG CO thanh
+    #  cuon. Do "dinh khi cuon" tren mot khung khong cuon duoc thi phep thu nao
+    #  cung xanh ma khong chung minh gi het. Nen phai nhan ban cho du dai, va keo
+    #  han mot ban ra +120 ngay de co ca thanh cuon NGANG — cot ten viec dinh theo
+    #  chieu ngang cung phai duoc kiem trong cung mot lan.
+    page.evaluate("""() => {
+        const goc = tasks.filter(t => t.start && t.due && !t.deleted), them = [];
+        for (let i = 0; i < 40; i++) {
+            const c = JSON.parse(JSON.stringify(goc[i % goc.length]));
+            c.id = 'gx' + i; c.code = 'GX-' + String(i).padStart(3, '0');
+            c.title = 'Viec nhan ban ' + i; c.dep = []; c.order = 1000 + i;
+            if (i === 0) c.due = addD(c.start, 120);
+            them.push(c);
+        }
+        tasks = tasks.concat(them);
+    }""")
+    page.evaluate("setView('gantt'); $('#gZoom').value = 'day'; renderGantt();")
+    page.wait_for_timeout(180)
+
+    do_g = lambda: page.evaluate("""() => {
+        const w  = document.querySelector('#gwrap'), wr = w.getBoundingClientRect();
+        const hs = [...w.querySelectorAll('.ghead')];
+        const cot = w.querySelector('.ghead.gcell-l').parentElement;
+        return { cuonDoc:  w.scrollHeight > w.clientHeight + 4,
+                 cuonNgang: w.scrollWidth > w.clientWidth  + 4,
+                 n: hs.length,
+                 dinhTren: hs.map(h => Math.round(h.getBoundingClientRect().top - wr.top)),
+                 dinhTrai: Math.round(cot.getBoundingClientRect().left - wr.left) };
+    }""")
+
+    g0 = do_g()
+    check("K1 #gwrap that su cuon duoc CA HAI chieu", g0["cuonDoc"] and g0["cuonNgang"], g0)
+    check("K2 co dung hai thanh tieu de: cot ten viec + thanh ngay", g0["n"] == 2, g0["n"])
+
+    #  Day dung la con bug da gap: renderGantt() dat style="...;position:relative"
+    #  NOI TUYEN len thanh ngay. Style noi tuyen thang selector class, nen
+    #  position:sticky cua .ghead khong bao gio co hieu luc — ma doc file CSS thi
+    #  van thay sticky nam do, tuong la xong. Chi computed style moi bat duoc.
+    pos = page.evaluate("""() => [...document.querySelectorAll('#gwrap .ghead')]
+                               .map(el => getComputedStyle(el).position)""")
+    check("K3 ca hai thanh tieu de deu sticky that su", pos == ["sticky", "sticky"], pos)
+    #  r""" BAT BUOC: chuoi JS nay co \s. Trong chuoi Python thuong, \s khong phai
+    #  escape hop le — Python 3.12 canh bao, va cai bay nay tung bien phep thu J30
+    #  thanh phep thu RONG (\b bi doc thanh ky tu backspace, regex khong khop gi,
+    #  lan nao cung xanh). Thay doi dong nay thi phai giu nguyen chu r.
+    de_len = page.evaluate(r"""() => [...document.querySelectorAll('#gwrap .ghead')]
+        .map(el => el.getAttribute('style') || '')
+        .filter(st => /(^|;)\s*position\s*:/i.test(st))""")
+    check("K4 khong thanh nao bi dat position noi tuyen de len class", de_len == [], de_len)
+
+    page.evaluate("document.querySelector('#gwrap').scrollTop = 400")
+    page.wait_for_timeout(120)
+    g1 = do_g()
+    check("K5 cuon doc 400px: CA HAI thanh tieu de van dinh tren dau khung",
+          all(abs(v) <= 2 for v in g1["dinhTren"]), g1["dinhTren"])
+
+    page.evaluate("document.querySelector('#gwrap').scrollLeft = 500")
+    page.wait_for_timeout(120)
+    g2 = do_g()
+    check("K6 cuon ngang 500px: cot ten viec van dinh ben trai",
+          abs(g2["dinhTrai"]) <= 2, g2["dinhTrai"])
+    check("K7 cuon ca hai chieu: thanh ngay VAN dinh tren dau",
+          all(abs(v) <= 2 for v in g2["dinhTren"]), g2["dinhTren"])
+
+    #  Dinh dung cho ma bi thanh viec ve de len thi cung bang khong. Do bang
+    #  elementFromPoint ngay giua thanh ngay, luc dang cuon: phai cham trung thanh
+    #  tieu de, khong phai .gbar. Day la phep thu cho z-index, khong phai position.
+    cham = page.evaluate("""() => {
+        const w = document.querySelector('#gwrap'), wr = w.getBoundingClientRect();
+        const el = document.elementFromPoint(wr.left + wr.width * 0.7, wr.top + 15);
+        if (!el) return 'khong-cham-gi';
+        return el.closest('.ghead') ? 'ghead' : (el.className || el.tagName);
+    }""")
+    check("K8 thanh ngay nam TREN cac thanh viec, khong bi che", cham == "ghead", cham)
+
+    #  Dinh bang position:fixed cung "dung yen" nhung be rong se tinh theo cua so
+    #  chu khong theo vung thoi gian, va thanh ngay se lech khoi cac thanh viec.
+    #  So be rong voi the cha la cach phan biet sticky that va fixed.
+    rong = page.evaluate("""() => {
+        const h = [...document.querySelectorAll('#gwrap .ghead')].pop();
+        return { thanh: h.offsetWidth, cha: h.parentElement.offsetWidth };
+    }""")
+    check("K9 thanh ngay rong dung bang vung thoi gian (sticky, khong phai fixed)",
+          rong["thanh"] == rong["cha"], rong)
+
+    #  Dinh dung cho, rong dung be, nam dung lop — ma nen trong suot thi cac thanh
+    #  viec van chay xuyen qua chu ngay thang. z-index khong cuu duoc dieu do, chi
+    #  mau nen moi cuu. elementFromPoint o K8 KHONG bat duoc loi nay.
+    nen = page.evaluate("""() => [...document.querySelectorAll('#gwrap .ghead')]
+                               .map(el => getComputedStyle(el).backgroundColor)""")
+    trong = [c for c in nen if c in ('transparent', 'rgba(0, 0, 0, 0)')]
+    check("K9b ca hai thanh tieu de co nen duc, khong trong suot", trong == [], nen)
+
+    real = [e for e in errs if "favicon" not in e]
+    check("K10 khong sinh loi Console nao", not real, real)
+    page.close()
+
 
 if __name__ == "__main__":
     main()

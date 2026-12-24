@@ -1273,13 +1273,20 @@ function renderGantt() {
       </div></div>`;
   }).join('');
 
+  /* Hai thanh tieu de duoi day deu mang class .ghead, vi the deu co
+     position:sticky;top:0 — cuon doc thi chung dinh lai tren dau khung.
+     TUYET DOI khong dat position noi tuyen len chung: style noi tuyen thang
+     selector class, nen mot chu "position:relative" o day la du de thanh ngay
+     thang khong bao gio dinh nua, ma nhin ma CSS thi van thay sticky. Lan truoc
+     dung la bi nhu vay. sticky van la phan tu duoc dinh vi, nen cac vach ngay
+     ben trong (position:absolute) van neo dung vao thanh tieu de. */
   box.innerHTML = `<div style="display:flex;min-width:max-content">
     <div style="position:sticky;left:0;z-index:5;width:286px;flex:none;background:#fff;border-right:1px solid var(--line)">
       <div class="ghead gcell-l" style="height:30px;font-weight:700;color:var(--fg-2);font-size:12px">Công việc (${list.length})</div>
       ${left}
     </div>
     <div style="position:relative;width:${r1(W)}px;flex:none">
-      <div class="ghead" style="height:30px;position:relative">${ticks}</div>
+      <div class="ghead" style="height:30px">${ticks}</div>
       <div style="position:relative" id="gbody">
         ${bars}
         <svg class="gdep" width="${r1(W)}" height="${list.length * RH}" style="position:absolute;top:0;left:0">${arrows}</svg>

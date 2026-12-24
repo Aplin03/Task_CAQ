@@ -496,6 +496,10 @@ table.tbl tr.dim td{opacity:.52}
 .gwrap{border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:auto;max-height:66vh;box-shadow:var(--sh-sm)}
 .gcell-l{position:sticky;left:0;background:var(--card);z-index:3;border-right:1px solid var(--line);padding:0 12px;
   display:flex;align-items:center;gap:8px;font-size:12.5px;white-space:nowrap;overflow:hidden}
+/*  Thanh tieu de Gantt (cot ten viec + thanh ngay thang). sticky o day la thu giu
+    cho thanh ngay khong troi di khi cuon doc. Phai co background va z-index: dinh
+    ma trong suot thi cac thanh viec chay xuyen qua chu. Xem renderGantt() —
+    KHONG duoc dat position noi tuyen len phan tu mang class nay.  */
 .ghead{position:sticky;top:0;z-index:4;background:var(--card-2);border-bottom:1px solid var(--line)}
 .gbar{position:absolute;height:14px;border-radius:4px;top:12px}
 .gbase{position:absolute;height:5px;border-radius:3px;top:29px;background:var(--line-2)}
